@@ -53,6 +53,34 @@ public static partial class InputRules
         return SearchPattern().IsMatch(value) ? null : SearchCharactersMessage;
     }
 
+    // Product codes (internal reference / barcode): letters, digits and - . _ /
+    public const int MaxCodeLength = 30;
+    public const string CodeCharactersMessage =
+        "El código solo admite letras, números y los símbolos - . _ /";
+
+    [GeneratedRegex(@"^[\p{L}\p{N}.\-_/]*$")]
+    private static partial Regex CodePattern();
+
+    public static string? ValidateProductCode(string? text)
+    {
+        string value = text?.Trim() ?? "";
+        if (value.Length > MaxCodeLength)
+            return $"El código admite como máximo {MaxCodeLength} caracteres.";
+        return CodePattern().IsMatch(value) ? null : CodeCharactersMessage;
+    }
+
+    // Filter by customer name (history): same characters as a customer name, empty allowed.
+    public const string NameFilterMessage =
+        "El cliente solo puede contener letras, espacios y los símbolos . ' -";
+
+    public static string? ValidateNameFilter(string? text)
+    {
+        string value = text?.Trim() ?? "";
+        if (value.Length > MaxNameLength)
+            return $"El nombre admite como máximo {MaxNameLength} caracteres.";
+        return value.Length == 0 || PersonNamePattern().IsMatch(value) ? null : NameFilterMessage;
+    }
+
     public static string? ValidateUsername(string? text)
     {
         string value = text?.Trim() ?? "";

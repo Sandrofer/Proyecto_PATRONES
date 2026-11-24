@@ -18,11 +18,28 @@
             </div>
             <button class="btn small" @onclick="LoadAsync" disabled="@loading"><Icon Name="refresh" /> Actualizar</button>
         </header>
-        <div class="search">
-            <Icon Name="search" Class="search-icon" />
-            <input @bind="filter" @bind:event="oninput" maxlength="@InputRules.MaxSearchLength" placeholder="Buscar por comprobante, cliente o cajero…" aria-label="Buscar venta" />
+        <div class="filter-row">
+            <div class="search">
+                <Icon Name="search" Class="search-icon" />
+                <input @bind="receiptFilter" @bind:event="oninput" data-filter="search" maxlength="@InputRules.MaxSearchLength"
+                       class="@(ReceiptError is null ? "" : "invalid")" placeholder="Comprobante…" aria-label="Buscar por comprobante" />
+            </div>
+            <div class="search">
+                <Icon Name="search" Class="search-icon" />
+                <input @bind="customerFilter" @bind:event="oninput" data-filter="name" maxlength="@InputRules.MaxNameLength"
+                       class="@(CustomerError is null ? "" : "invalid")" placeholder="Cliente…" aria-label="Buscar por cliente" />
+            </div>
+            <div class="search">
+                <Icon Name="search" Class="search-icon" />
+                <input @bind="cashierFilter" @bind:event="oninput" data-filter="search" maxlength="@InputRules.MaxSearchLength"
+                       class="@(CashierError is null ? "" : "invalid")" placeholder="Cajero…" aria-label="Buscar por cajero" />
+            </div>
+            @if (HasFilters)
+            {
+                <button type="button" class="btn" @onclick="ClearFilters">Limpiar</button>
+            }
         </div>
-        <Alert Message="@FilterError" Kind="warn" />
+        <Alert Message="@(ReceiptError ?? CustomerError ?? CashierError)" Kind="warn" />
         <Alert Message="@error" />
         @if (loading)
         {
@@ -59,18 +76,31 @@
 
 @code {
     List<SaleSummaryDto> sales = [];
-    string? error, filter;
+    string? error, receiptFilter, customerFilter, cashierFilter;
     bool loading;
 
-    string? FilterError => InputRules.ValidateSearch(filter);
+    string? ReceiptError => InputRules.ValidateSearch(receiptFilter);
+    string? CustomerError => InputRules.ValidateNameFilter(customerFilter);
+    string? CashierError => InputRules.ValidateSearch(cashierFilter);
+    bool HasFilters => !string.IsNullOrWhiteSpace(receiptFilter) || !string.IsNullOrWhiteSpace(customerFilter)
+                       || !string.IsNullOrWhiteSpace(cashierFilter);
 
-    // An invalid filter shows a warning and leaves the list unfiltered.
-    List<SaleSummaryDto> Filtered => string.IsNullOrWhiteSpace(filter) || FilterError is not null
-        ? sales
-        : sales.Where(s => s.Name.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase)
-                           || (s.CustomerName?.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)
-                           || (s.CashierName?.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)
-                           || s.Id.ToString() == filter.Trim()).ToList();
+    void ClearFilters() => receiptFilter = customerFilter = cashierFilter = null;
+
+    // The three filters are independent and combine with AND. A filter with
+    // invalid text shows a warning and is ignored.
+    List<SaleSummaryDto> Filtered => sales
+        .Where(s => Matches(receiptFilter, ReceiptError, s.Name) || IsReceiptId(s))
+        .Where(s => Matches(customerFilter, CustomerError, s.CustomerName ?? "Consumidor final"))
+        .Where(s => Matches(cashierFilter, CashierError, s.CashierName))
+        .ToList();
+
+    static bool Matches(string? filter, string? filterError, string? value) =>
+        string.IsNullOrWhiteSpace(filter) || filterError is not null
+        || (value?.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ?? false);
+
+    bool IsReceiptId(SaleSummaryDto s) => !string.IsNullOrWhiteSpace(receiptFilter) && ReceiptError is null
+                                          && s.Id.ToString() == receiptFilter.Trim();
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

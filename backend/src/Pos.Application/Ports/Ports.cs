@@ -9,7 +9,7 @@ namespace Pos.Application.Ports;
 
 public interface IPosGateway
 {
-    Task<IReadOnlyList<CatalogProduct>> SearchProductsAsync(string? term, int limit, CancellationToken ct);
+    Task<IReadOnlyList<CatalogProduct>> SearchProductsAsync(string? name, string? code, int limit, CancellationToken ct);
     Task<IReadOnlyList<CatalogProduct>> GetProductsAsync(IReadOnlyCollection<int> productIds, CancellationToken ct);
     Task<PosSession?> GetActiveSessionAsync(CancellationToken ct);
     Task<TaxRoundingMode> GetTaxRoundingModeAsync(CancellationToken ct);

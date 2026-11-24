@@ -47,7 +47,7 @@ public class OdooPosGatewayTests
     {
         var odoo = new FakeOdoo((path, _) => path.Contains("account.tax") ? TaxRow : ProductRow);
 
-        var products = await Gateway(odoo).SearchProductsAsync("caf", 10, default);
+        var products = await Gateway(odoo).SearchProductsAsync("caf", null, 10, default);
 
         string domain = odoo.Calls[0].Body!["domain"]!.ToJsonString();
         Assert.Contains("\"ilike\",\"caf\"", domain);
@@ -64,7 +64,7 @@ public class OdooPosGatewayTests
         var odoo = new FakeOdoo((path, _) => path.Contains("account.tax") ? "[]" :
             """[{"id":9,"name":"Agua","default_code":false,"lst_price":1,"taxes_id":[],"available_in_pos":true,"sale_ok":true,"is_storable":false,"qty_available":0,"image_128":false}]""");
 
-        var p = Assert.Single(await Gateway(odoo).SearchProductsAsync(null, 10, default));
+        var p = Assert.Single(await Gateway(odoo).SearchProductsAsync(null, null, 10, default));
 
         Assert.Null(p.Code);
         Assert.Null(p.ImageBase64);

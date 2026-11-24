@@ -16,9 +16,9 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
     public Task<ApiResult<LoginResponse>> LoginAsync(LoginRequest request) =>
         SendAsync<LoginResponse>(HttpMethod.Post, ApiRoutes.Login, request, authenticated: false);
 
-    public Task<ApiResult<IReadOnlyList<ProductDto>>> SearchProductsAsync(string? search) =>
+    public Task<ApiResult<IReadOnlyList<ProductDto>>> SearchProductsAsync(string? name, string? code) =>
         SendAsync<IReadOnlyList<ProductDto>>(HttpMethod.Get,
-            $"{ApiRoutes.Products}?search={Uri.EscapeDataString(search ?? "")}");
+            $"{ApiRoutes.Products}?name={Uri.EscapeDataString(name ?? "")}&code={Uri.EscapeDataString(code ?? "")}");
 
     public Task<ApiResult<PosSessionDto>> GetActiveSessionAsync() =>
         SendAsync<PosSessionDto>(HttpMethod.Get, ApiRoutes.ActiveSession);

@@ -58,7 +58,7 @@ public class OdooSaleIntegrationTests
         Assert.True(session.IsOpen, "La sesión POS debe estar abierta.");
         var cash = session.PaymentMethods.First(m => m.IsCash);
 
-        var products = (await gateway.SearchProductsAsync(null, 10, default)).Take(2).ToList();
+        var products = (await gateway.SearchProductsAsync(null, null, 10, default)).Take(2).ToList();
         Assert.Equal(2, products.Count);
 
         var useCase = new RegisterSaleInteractor(

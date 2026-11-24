@@ -24,7 +24,7 @@ public sealed record ApiResult<T>(T? Value, string? Error, IReadOnlyDictionary<s
 public interface IPosApi
 {
     Task<ApiResult<LoginResponse>> LoginAsync(LoginRequest request);
-    Task<ApiResult<IReadOnlyList<ProductDto>>> SearchProductsAsync(string? search);
+    Task<ApiResult<IReadOnlyList<ProductDto>>> SearchProductsAsync(string? name, string? code);
     Task<ApiResult<PosSessionDto>> GetActiveSessionAsync();
     Task<ApiResult<IReadOnlyList<DiscountPolicyDto>>> GetDiscountPoliciesAsync();
     Task<ApiResult<SaleQuoteDto>> QuoteAsync(SaleRequest request);

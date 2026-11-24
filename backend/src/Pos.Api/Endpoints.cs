@@ -19,8 +19,8 @@ public static class Endpoints
 
         var api = app.MapGroup("").RequireAuthorization();
 
-        api.MapGet(ApiRoutes.Products, async (string? search, ISearchProductsInputPort useCase, CancellationToken ct) =>
-            Results.Ok(await useCase.HandleAsync(search, ct)));
+        api.MapGet(ApiRoutes.Products, async (string? name, string? code, ISearchProductsInputPort useCase, CancellationToken ct) =>
+            Results.Ok(await useCase.HandleAsync(name, code, ct)));
 
         api.MapGet(ApiRoutes.Customers + "/{identification}", async (string identification,
                 Pos.Application.Customers.IFindCustomerInputPort useCase, CancellationToken ct) =>

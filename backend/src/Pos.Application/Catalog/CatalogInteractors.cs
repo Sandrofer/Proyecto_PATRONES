@@ -6,20 +6,25 @@ namespace Pos.Application.Catalog;
 
 public interface ISearchProductsInputPort
 {
-    Task<IReadOnlyList<ProductDto>> HandleAsync(string? search, CancellationToken ct);
+    Task<IReadOnlyList<ProductDto>> HandleAsync(string? name, string? code, CancellationToken ct);
 }
 
 public sealed class SearchProductsInteractor(IPosGateway gateway) : ISearchProductsInputPort
 {
     const int MaxResults = 40;
 
-    public async Task<IReadOnlyList<ProductDto>> HandleAsync(string? search, CancellationToken ct)
+    public async Task<IReadOnlyList<ProductDto>> HandleAsync(string? name, string? code, CancellationToken ct)
     {
-        string? term = search?.Trim();
-        if (InputRules.ValidateSearch(term) is string error)
-            throw ValidationException.For("search", error);
+        string? nameTerm = name?.Trim();
+        string? codeTerm = code?.Trim();
+        if (InputRules.ValidateSearch(nameTerm) is string nameError)
+            throw ValidationException.For("name", nameError);
+        if (InputRules.ValidateProductCode(codeTerm) is string codeError)
+            throw ValidationException.For("code", codeError);
 
-        var products = await gateway.SearchProductsAsync(string.IsNullOrEmpty(term) ? null : term, MaxResults, ct);
+        var products = await gateway.SearchProductsAsync(
+            string.IsNullOrEmpty(nameTerm) ? null : nameTerm,
+            string.IsNullOrEmpty(codeTerm) ? null : codeTerm, MaxResults, ct);
         return products.Where(p => p.AvailableInPos).Select(ToDto).ToList();
     }
 

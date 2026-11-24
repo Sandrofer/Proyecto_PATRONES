@@ -20,15 +20,17 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
     static readonly string[] ProductFields =
         ["id", "name", "default_code", "lst_price", "taxes_id", "available_in_pos", "sale_ok", "is_storable", "qty_available"];
 
-    public async Task<IReadOnlyList<CatalogProduct>> SearchProductsAsync(string? term, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<CatalogProduct>> SearchProductsAsync(string? name, string? code, int limit, CancellationToken ct)
     {
         var domain = new JsonArray(Cond("available_in_pos", "=", true), Cond("sale_ok", "=", true));
-        if (term is not null)
+        // Both filters are optional and combined with AND (Odoo domains are ANDed by default).
+        if (name is not null)
+            domain.Add(Cond("name", "ilike", name));
+        if (code is not null)
         {
-            domain.Add("|"); domain.Add("|");
-            domain.Add(Cond("name", "ilike", term));
-            domain.Add(Cond("default_code", "ilike", term));
-            domain.Add(Cond("barcode", "=", term));
+            domain.Add("|");
+            domain.Add(Cond("default_code", "ilike", code));
+            domain.Add(Cond("barcode", "=", code));
         }
 
         var rows = await SearchReadAsync("product.product", domain, [.. ProductFields, "image_128"], ct, limit, "name asc");

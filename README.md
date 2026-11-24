@@ -97,7 +97,7 @@ Cualquier clave puede darse también como variable de entorno (`Odoo__ApiKey`, e
 | Método | Ruta | Propósito |
 |---|---|---|
 | POST | `/api/auth/login` | Login del cajero → JWT |
-| GET | `/api/products?search=` | Catálogo (nombre, código o código de barras) |
+| GET | `/api/products?name=&code=` | Catálogo (filtro por nombre y filtro por código o código de barras, combinables) |
 | GET | `/api/pos/sessions/active` | Sesión POS abierta y métodos de pago |
 | GET | `/api/discount-policies` | Políticas de descuento habilitadas |
 | POST | `/api/sales/quote` | Total verificado con precios/impuestos de Odoo (no registra) |

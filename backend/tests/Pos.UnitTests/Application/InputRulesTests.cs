@@ -12,6 +12,32 @@ namespace Pos.UnitTests.Application;
 public class InputRulesTests
 {
     [Theory]
+    [InlineData("CAF-01")]
+    [InlineData("jug.2/b")]
+    [InlineData("")]
+    public void Valid_product_codes_are_accepted(string text) => Assert.Null(InputRules.ValidateProductCode(text));
+
+    [Theory]
+    [InlineData("CAF 01")]
+    [InlineData("CAF'01")]
+    [InlineData("<x>")]
+    public void Product_codes_with_spaces_or_symbols_are_rejected(string text) =>
+        Assert.Equal(InputRules.CodeCharactersMessage, InputRules.ValidateProductCode(text));
+
+    [Fact]
+    public void A_product_code_has_a_maximum_length() =>
+        Assert.NotNull(InputRules.ValidateProductCode(new string('A', InputRules.MaxCodeLength + 1)));
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("Ana Pérez", true)]
+    [InlineData("O'Brien-Díaz", true)]
+    [InlineData("Ana 123", false)]
+    [InlineData("<script>", false)]
+    public void The_customer_filter_accepts_only_name_characters(string text, bool valid) =>
+        Assert.Equal(valid, InputRules.ValidateNameFilter(text) is null);
+
+    [Theory]
     [InlineData("Pérez Núñez")]
     [InlineData("Muñoz Ñusta")]
     [InlineData("O'Brien-Díaz")]
@@ -57,8 +83,8 @@ public class InputRulesTests
         var gateway = Substitute.For<IPosGateway>();
 
         await Assert.ThrowsAsync<ValidationException>(() =>
-            new SearchProductsInteractor(gateway).HandleAsync("!\"#*", default));
-        await gateway.DidNotReceiveWithAnyArgs().SearchProductsAsync(default, default, default);
+            new SearchProductsInteractor(gateway).HandleAsync("!\"#*", null, default));
+        await gateway.DidNotReceiveWithAnyArgs().SearchProductsAsync(default, default, default, default);
     }
 
     [Fact]

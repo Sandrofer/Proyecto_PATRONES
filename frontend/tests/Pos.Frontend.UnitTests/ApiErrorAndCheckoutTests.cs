@@ -37,7 +37,7 @@ public class ApiErrorAndCheckoutTests
     {
         var api = Api(new FakeHandler(_ => throw new HttpRequestException("refused")));
 
-        var result = await api.SearchProductsAsync("café");
+        var result = await api.SearchProductsAsync("café", null);
 
         Assert.False(result.IsSuccess);
         Assert.True(result.IsCommunicationFailure);

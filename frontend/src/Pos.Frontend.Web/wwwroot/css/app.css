@@ -85,6 +85,9 @@ input:disabled, select:disabled { background: var(--panel-2); }
 .search { position: relative; display: flex; gap: .5rem; margin-bottom: 1rem; }
 .search input { padding-left: 2.3rem; }
 .search .btn { flex: none; }
+.filter-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.filter-row .search { flex: 1 1 160px; margin-bottom: 0; }
+.filter-row input.invalid { border-color: var(--err); }
 .search-icon { position: absolute; left: .75rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 
 /* ---------- Badges, alerts ---------- */

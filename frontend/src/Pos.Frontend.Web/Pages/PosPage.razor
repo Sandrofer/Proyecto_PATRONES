@@ -26,12 +26,26 @@
                 }
             </header>
 
-            <form class="search" @onsubmit="SearchAsync">
-                <Icon Name="search" Class="search-icon" />
-                <input @bind="search" maxlength="@InputRules.MaxSearchLength" placeholder="Buscar por nombre o código…" aria-label="Buscar producto" />
-                <button type="submit" class="btn" disabled="@searching">Buscar</button>
-            </form>
+            <div class="filter-row">
+                <div class="search">
+                    <Icon Name="search" Class="search-icon" />
+                    <input value="@searchName" data-filter="search" maxlength="@InputRules.MaxSearchLength" placeholder="Nombre del producto…"
+                           class="@(NameFilterError is null ? "" : "invalid")" aria-label="Buscar por nombre"
+                           @oninput="e => OnFilterInput(e.Value?.ToString(), true)" />
+                </div>
+                <div class="search">
+                    <Icon Name="search" Class="search-icon" />
+                    <input value="@searchCode" data-filter="code" maxlength="@InputRules.MaxCodeLength" placeholder="Código…"
+                           class="@(CodeFilterError is null ? "" : "invalid")" aria-label="Buscar por código"
+                           @oninput="e => OnFilterInput(e.Value?.ToString(), false)" />
+                </div>
+                @if (!string.IsNullOrEmpty(searchName) || !string.IsNullOrEmpty(searchCode))
+                {
+                    <button type="button" class="btn" @onclick="ClearFiltersAsync">Limpiar</button>
+                }
+            </div>
 
+            <Alert Message="@(NameFilterError ?? CodeFilterError)" Kind="warn" />
             <Alert Message="@catalogError" />
 
             @if (searching)
@@ -276,7 +290,7 @@
                OnConfirm="ConfirmRemove" OnCancel="CancelRemove" />
 
 @code {
-    string? search;
+    string? searchName, searchCode;
     bool searching, busy;
     List<ProductDto> products = [];
     List<DiscountPolicyDto> policies = [];
@@ -399,15 +413,49 @@
             await SearchAsync();
     }
 
-    async Task SearchAsync()
+    string? NameFilterError => InputRules.ValidateSearch(searchName);
+    string? CodeFilterError => InputRules.ValidateProductCode(searchCode);
+
+    // Dynamic search: waits a moment after the last keystroke, then queries.
+    // A newer keystroke cancels the pending one, and a late answer for an
+    // old text never overwrites the list for the current text.
+    CancellationTokenSource? debounce;
+    int searchVersion;
+
+    async Task OnFilterInput(string? text, bool isName)
     {
-        if (InputRules.ValidateSearch(search) is string searchError)
+        if (isName) searchName = text; else searchCode = text;
+        debounce?.Cancel();
+        debounce = new CancellationTokenSource();
+        var token = debounce.Token;
+        try
         {
-            catalogError = searchError;
+            await Task.Delay(300, token);
+        }
+        catch (TaskCanceledException)
+        {
             return;
         }
+        await SearchAsync();
+    }
+
+    async Task ClearFiltersAsync()
+    {
+        debounce?.Cancel();
+        searchName = searchCode = null;
+        await SearchAsync();
+    }
+
+    async Task SearchAsync()
+    {
+        // An invalid filter shows its warning and does not query.
+        if (NameFilterError is not null || CodeFilterError is not null)
+            return;
+        int version = ++searchVersion;
         searching = true;
-        var result = await Api.SearchProductsAsync(search);
+        var result = await Api.SearchProductsAsync(searchName?.Trim(), searchCode?.Trim());
+        if (version != searchVersion)
+            return;
         products = result.Value?.ToList() ?? [];
         catalogError = result.IsSuccess ? null : result.Error;
         searching = false;
@@ -525,6 +573,7 @@
 
     public void Dispose()
     {
+        debounce?.Cancel();
         Checkout.Cart.Changed -= OnCartChanged;
         Connectivity.Changed -= OnConnectivityChanged;
     }

@@ -12,6 +12,10 @@
       if (i < 0) return v;
       return v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '').slice(0, 2);
     },
+    // Búsqueda de productos/ventas: letras, números, espacios y - . _ /
+    search: v => v.replace(/[^\p{L}\p{N} .\-_/]/gu, ''),
+    // Códigos de producto: sin espacios.
+    code: v => v.replace(/[^\p{L}\p{N}.\-_/]/gu, ''),
     // Nombres: letras (con tildes y ñ), espacio, punto, apóstrofe y guion.
     name: v => v.replace(/[^\p{L} .'\-]/gu, '')
   };
