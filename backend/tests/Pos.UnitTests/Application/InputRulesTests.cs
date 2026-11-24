@@ -12,6 +12,18 @@ namespace Pos.UnitTests.Application;
 public class InputRulesTests
 {
     [Theory]
+    [InlineData("Pérez Núñez")]
+    [InlineData("Muñoz Ñusta")]
+    [InlineData("O'Brien-Díaz")]
+    public void Customer_names_with_letters_accents_and_enie_are_accepted(string text) => Assert.Null(InputRules.ValidatePersonName(text));
+
+    [Theory]
+    [InlineData("Juan123")]
+    [InlineData("Ana, Luis")]
+    [InlineData("Luis; DROP")]
+    public void Customer_names_with_strange_characters_are_rejected(string text) => Assert.NotNull(InputRules.ValidatePersonName(text));
+
+    [Theory]
     [InlineData("café")]
     [InlineData("CAF-01")]
     [InlineData("Sánduche de pollo")]

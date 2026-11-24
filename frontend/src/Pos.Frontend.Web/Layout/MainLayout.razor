@@ -23,7 +23,7 @@
             </button>
             <span class="avatar">@Ui.Initials(Auth.OperatorName ?? "?")</span>
             <span class="user-name">@Auth.OperatorName</span>
-            <button class="btn ghost-light small" @onclick="LogoutAsync" title="Cerrar sesión">
+            <button class="btn ghost-light small" @onclick="() => confirmLogout = true" title="Cerrar sesión">
                 <Icon Name="logout" /> <span class="hide-sm">Salir</span>
             </button>
         </div>
@@ -72,13 +72,19 @@
         </div>
     }
 }
+<ConfirmDialog Open="@(confirmLogout && Auth.IsAuthenticated)"
+               Title="Cerrar sesión"
+               Message="@(Checkout.Cart.IsEmpty ? "¿Desea cerrar la sesión?" : "¿Desea cerrar la sesión? La venta actual se descartará.")"
+               ConfirmText="Sí, salir" CancelText="No, continuar"
+               OnConfirm="LogoutAsync" OnCancel="() => confirmLogout = false" />
+
 <main class="@(Auth.IsAuthenticated ? "content" : "content bare")">
     @Body
 </main>
 
 @code {
     readonly CancellationTokenSource stop = new();
-    bool checking;
+    bool checking, confirmLogout;
 
     string ConnClass => Connectivity.Status switch
     {
@@ -151,6 +157,7 @@
 
     async Task LogoutAsync()
     {
+        confirmLogout = false;
         Checkout.Reset();
         await Auth.SignOutAsync();
         Nav.NavigateTo("login");

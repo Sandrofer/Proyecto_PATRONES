@@ -1,0 +1,40 @@
+@if (Open)
+{
+    <div class="modal-backdrop" @onkeydown="OnKey">
+        <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
+            <h3 id="confirm-title">@Title</h3>
+            <p id="confirm-msg">@Message</p>
+            <div class="modal-actions">
+                <button type="button" class="btn" @onclick="OnCancel" @ref="cancelButton">@CancelText</button>
+                <button type="button" class="btn danger-btn" @onclick="OnConfirm">@ConfirmText</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public string Title { get; set; } = "Confirmar";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string ConfirmText { get; set; } = "Aceptar";
+    [Parameter] public string CancelText { get; set; } = "Cancelar";
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    ElementReference cancelButton;
+    bool wasOpen;
+
+    // The safe option takes the focus, so Enter never deletes by accident.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open && !wasOpen)
+            await cancelButton.FocusAsync();
+        wasOpen = Open;
+    }
+
+    async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            await OnCancel.InvokeAsync();
+    }
+}

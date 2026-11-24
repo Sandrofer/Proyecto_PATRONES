@@ -280,3 +280,13 @@ input.invalid { border-color: var(--err); background: var(--err-bg); }
   .r-sub { font-size: 10px; }
   .r-note { font-size: 9px; margin-top: 6px; }
 }
+
+/* ---------- Confirmation dialog ---------- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgba(42, 31, 26, .45); }
+.modal { width: min(420px, 100%); background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 1.4rem 1.5rem 1.2rem; }
+.modal h3 { font-size: 1.1rem; margin-bottom: .5rem; }
+.modal p { color: var(--muted); }
+.modal-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.2rem; }
+.btn.danger-btn { background: var(--err); border-color: var(--err); color: #fff; }
+.btn.danger-btn:hover:not(:disabled) { background: var(--err); border-color: var(--err); filter: brightness(1.08); }
+@media print { .modal-backdrop { display: none !important; } }

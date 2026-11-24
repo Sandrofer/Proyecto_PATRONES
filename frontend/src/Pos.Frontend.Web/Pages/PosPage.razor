@@ -120,7 +120,7 @@
                                         @onclick="() => Run(() => Checkout.Cart.SetQuantity(pid, qty + 1))"><Icon Name="plus" Size="14" /></button>
                             </div>
                             <span class="cart-sub">@Ui.Money(quote?.Lines.FirstOrDefault(q => q.ProductId == pid)?.SubtotalWithTax ?? line.Subtotal)</span>
-                            <button class="icon-btn danger" disabled="@Locked" @onclick="() => Remove(pid)" aria-label="Quitar"><Icon Name="trash" Size="15" /></button>
+                            <button class="icon-btn danger" disabled="@Locked" @onclick="() => AskRemove(line)" aria-label="Quitar"><Icon Name="trash" Size="15" /></button>
                         </li>
                     }
                 </ul>
@@ -138,12 +138,12 @@
                     <div class="form-grid tight">
                         <label class="field">
                             <span>Cédula</span>
-                            <input value="@Checkout.CustomerIdentification" inputmode="numeric" maxlength="10" placeholder="1710034065"
+                            <input value="@Checkout.CustomerIdentification" inputmode="numeric" data-filter="digits" maxlength="10" placeholder="1710034065"
                                    disabled="@Locked" class="@CedulaClass" @onchange="ChangeCedulaAsync" />
                         </label>
                         <label class="field">
                             <span>Nombre</span>
-                            <input value="@Checkout.CustomerName" placeholder="Nombre y apellido" maxlength="@InputRules.MaxNameLength" disabled="@Locked"
+                            <input value="@Checkout.CustomerName" data-filter="name" placeholder="Nombre y apellido" maxlength="@InputRules.MaxNameLength" disabled="@Locked"
                                    @onchange="ChangeCustomerName" />
                         </label>
                     </div>
@@ -191,7 +191,7 @@
                 <div class="cash">
                     <label class="field">
                         <span>Efectivo recibido</span>
-                        <input inputmode="decimal" maxlength="8" placeholder="Monto exacto" disabled="@Locked"
+                        <input inputmode="decimal" data-filter="money" maxlength="8" placeholder="Monto exacto" disabled="@Locked"
                                class="@(CashError is null ? "" : "invalid")"
                                value="@tenderedText"
                                @onchange="ChangeTendered" />
@@ -268,6 +268,12 @@
         </section>
     </div>
 </AuthGuard>
+
+<ConfirmDialog Open="@(pendingRemoval is not null)"
+               Title="Quitar producto"
+               Message="@($"¿Desea quitar «{pendingRemoval?.Product.Name}» de la venta actual?")"
+               ConfirmText="Sí, quitar" CancelText="No, conservar"
+               OnConfirm="ConfirmRemove" OnCancel="CancelRemove" />
 
 @code {
     string? search;
@@ -408,7 +414,15 @@
     }
 
     void Add(ProductDto p) => Run(() => Checkout.Cart.Add(p.ToCartProduct()));
-    void Remove(int productId) => Run(() => Checkout.Cart.Remove(productId));
+    Pos.Frontend.Domain.CartLine? pendingRemoval;
+    void AskRemove(Pos.Frontend.Domain.CartLine line) => pendingRemoval = line;
+    void CancelRemove() => pendingRemoval = null;
+    void ConfirmRemove()
+    {
+        if (pendingRemoval is { } line)
+            Run(() => Checkout.Cart.Remove(line.Product.Id));
+        pendingRemoval = null;
+    }
 
     void ChangeQuantity(int productId, object? value)
     {
