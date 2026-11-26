@@ -1,4 +1,4 @@
-@* Small inline SVG icons (no external files, works offline). *@
+@* Íconos SVG pequeños incluidos en el código (sin archivos externos, funcionan sin conexión). *@
 <svg class="icon @Class" viewBox="0 0 24 24" width="@Size" height="@Size" aria-hidden="true"
      fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     @switch (Name)
@@ -22,7 +22,10 @@
 </svg>
 
 @code {
+    // Nombre del ícono a dibujar.
     [Parameter, EditorRequired] public string Name { get; set; } = "";
+    // Tamaño en píxeles.
     [Parameter] public int Size { get; set; } = 18;
+    // Clase CSS adicional.
     [Parameter] public string? Class { get; set; }
 }

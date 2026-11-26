@@ -7,19 +7,22 @@ using Pos.Shared;
 
 namespace Pos.Application.Sales;
 
-// Builds a Sale aggregate from a request using prices and availability read
-// from Odoo. Shared by the quote and the registration use cases so both
-// apply exactly the same rules.
+// Construye el agregado Sale a partir de una solicitud usando precios y disponibilidad
+// leídos de Odoo. Lo comparten los casos de uso de cotizar y de registrar, para que
+// ambos apliquen exactamente las mismas reglas.
 public sealed class SaleBuilder(IPosGateway gateway, IDiscountPolicyCatalog discountPolicies)
 {
     public async Task<Sale> BuildAsync(Guid reference, SaleRequest request, CancellationToken ct)
     {
+        // Primero se valida la forma de la solicitud, sin llamar a Odoo.
         ValidateShape(request);
 
+        // Se leen de Odoo los productos pedidos (precios e impuestos reales) y el redondeo de impuestos.
         var productIds = request.Lines.Select(l => l.ProductId).Distinct().ToList();
         var products = (await gateway.GetProductsAsync(productIds, ct)).ToDictionary(p => p.Id);
         var taxRounding = await gateway.GetTaxRoundingModeAsync(ct);
 
+        // Si algún producto no existe en Odoo, la venta se rechaza.
         var missing = productIds.Where(id => !products.ContainsKey(id)).ToList();
         if (missing.Count > 0)
             throw ValidationException.For("lines",
@@ -27,6 +30,7 @@ public sealed class SaleBuilder(IPosGateway gateway, IDiscountPolicyCatalog disc
 
         try
         {
+            // Se arma la venta: cliente, productos y, al final, el descuento.
             var sale = new Sale(reference, taxRounding);
             sale.AssignCustomer(BuildCustomer(request.Customer));
             foreach (var line in request.Lines)
@@ -41,10 +45,12 @@ public sealed class SaleBuilder(IPosGateway gateway, IDiscountPolicyCatalog disc
         }
         catch (DomainException ex)
         {
+            // Las reglas de negocio violadas se informan como error de validación (400).
             throw ValidationException.For("sale", ex.Message);
         }
     }
 
+    // Crea el cliente de la venta; null significa consumidor final.
     static Customer? BuildCustomer(SaleCustomerRequest? customer)
     {
         if (customer is null)
@@ -59,7 +65,8 @@ public sealed class SaleBuilder(IPosGateway gateway, IDiscountPolicyCatalog disc
         }
     }
 
-    // RN-01 and RN-02 checked on the raw input before calling Odoo.
+    // RN-01 y RN-02 se comprueban sobre los datos crudos antes de llamar a Odoo:
+    // al menos un producto, cantidades enteras mayores que cero y ids válidos.
     static void ValidateShape(SaleRequest? request)
     {
         if (request?.Lines is null || request.Lines.Count == 0)
@@ -68,6 +75,7 @@ public sealed class SaleBuilder(IPosGateway gateway, IDiscountPolicyCatalog disc
         if (request.Lines.Count > Sale.MaxLines)
             throw ValidationException.For("lines", $"Una venta admite como máximo {Sale.MaxLines} productos distintos.");
 
+        // Se reúnen los errores de todas las líneas para informarlos juntos.
         var errors = new Dictionary<string, string[]>();
         for (int i = 0; i < request.Lines.Count; i++)
         {

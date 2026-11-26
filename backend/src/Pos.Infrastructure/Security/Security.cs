@@ -9,23 +9,29 @@ using Pos.Shared;
 
 namespace Pos.Infrastructure.Security;
 
+// Opciones del token JWT (sección "Jwt" de la configuración).
 public sealed class JwtOptions
 {
     public const string Section = "Jwt";
+    // Quién emite el token.
     public string Issuer { get; set; } = "pos-odoo-api";
+    // Para quién se emite el token.
     public string Audience { get; set; } = "pos-odoo-frontend";
-    // Secret (>= 32 chars): user-secrets or environment variables.
+    // Secreto (>= 32 caracteres): user-secrets o variables de entorno.
     public string SigningKey { get; set; } = "";
+    // Minutos de vigencia del token (480 = 8 horas, un turno).
     public int ExpirationMinutes { get; set; } = 480;
 }
 
-// Issues the token the browser uses for the whole shift. It carries the
-// cashier's Odoo user id so each sale is registered in their name.
+// Emite el token que el navegador usa durante todo el turno. Lleva el id de
+// usuario de Odoo del cajero para que cada venta se registre a su nombre.
 public sealed class JwtTokenIssuer(IOptions<JwtOptions> options, TimeProvider clock) : ITokenIssuer
 {
+    // Nombres de los datos (claims) propios que se guardan dentro del token.
     public const string OdooUserIdClaim = "odoo_uid";
     public const string DisplayNameClaim = "display_name";
 
+    // Crea y firma un token con el usuario, el nombre visible y el id de Odoo del cajero.
     public LoginResponse Issue(Operator op)
     {
         var jwt = options.Value;
@@ -45,17 +51,21 @@ public sealed class JwtTokenIssuer(IOptions<JwtOptions> options, TimeProvider cl
         return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expires, op.DisplayName);
     }
 
+    // Clave simétrica con la que se firma y se valida el token.
     public static SymmetricSecurityKey SigningKey(JwtOptions jwt) => new(Encoding.UTF8.GetBytes(jwt.SigningKey));
 }
 
+// Obtiene el cajero de la solicitud actual leyendo los datos del token ya validado.
 public sealed class HttpContextCurrentOperator(IHttpContextAccessor accessor) : ICurrentOperator
 {
     ClaimsPrincipal? User => accessor.HttpContext?.User;
 
+    // Nombre visible del cajero.
     public string Name => User?.FindFirstValue(JwtTokenIssuer.DisplayNameClaim)
         ?? User?.Identity?.Name
         ?? "desconocido";
 
+    // Id del cajero en Odoo (null si el token no lo trae).
     public int? OdooUserId =>
         int.TryParse(User?.FindFirstValue(JwtTokenIssuer.OdooUserIdClaim), out int id) ? id : null;
 }

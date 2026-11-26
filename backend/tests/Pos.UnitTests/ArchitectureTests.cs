@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace Pos.UnitTests;
 
-// RNF-01 evidence: the inner layers do not reference the outer ones.
+// Evidencia de RNF-01: las capas internas no referencian a las externas.
 public class ArchitectureTests
 {
     static string[] References(Type typeInAssembly) =>

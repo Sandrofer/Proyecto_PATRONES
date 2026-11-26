@@ -4,11 +4,11 @@ using Pos.Domain.Discounts;
 
 namespace Pos.UnitTests.Application;
 
-// P10: a new discount rule is added by writing one class and registering it.
-// Sale, SaleBuilder, the use cases and the other policies are not modified.
+// P10: una regla de descuento nueva se agrega escribiendo una sola clase y registrándola.
+// Sale, SaleBuilder, los casos de uso y las demás políticas no se modifican.
 public class DiscountExtensibilityTests
 {
-    // Example of a requirement change: "10 % for employees".
+    // Ejemplo de un cambio de requisito: "10 % para empleados".
     sealed class EmployeeDiscountPolicy : IDiscountPolicy
     {
         public string Code => "EMPLOYEE";

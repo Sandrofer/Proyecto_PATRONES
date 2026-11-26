@@ -1,7 +1,8 @@
 // Bloquea en el navegador los caracteres que un campo no admite (RNF-09).
-// Se activa con data-filter="digits|money|name" en el <input>. También cubre
+// Se activa con data-filter="digits|money|search|code|name" en el <input>. También cubre
 // pegar texto. La API valida otra vez: esto es solo ayuda inmediata al cajero.
 (function () {
+  // Cada filtro recibe el texto escrito y devuelve el texto sin los caracteres no permitidos.
   const filters = {
     // Solo dígitos (cédula).
     digits: v => v.replace(/\D/g, ''),
@@ -20,12 +21,15 @@
     name: v => v.replace(/[^\p{L} .'\-]/gu, '')
   };
 
+  // Un solo escuchador para toda la página: en cada tecla o pegado limpia el campo
+  // si tiene data-filter y conserva la posición del cursor.
   document.addEventListener('input', e => {
     const el = e.target;
     const filter = el && el.dataset && filters[el.dataset.filter];
     if (!filter || e.isComposing) return;
     const clean = filter(el.value);
     if (clean === el.value) return;
+    // Se corrige la posición del cursor según cuántos caracteres se quitaron.
     const caret = Math.max(0, (el.selectionStart ?? clean.length) - (el.value.length - clean.length));
     el.value = clean;
     try { el.setSelectionRange(caret, caret); } catch { /* tipos sin selección */ }

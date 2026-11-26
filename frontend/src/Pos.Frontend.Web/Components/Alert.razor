@@ -1,3 +1,4 @@
+@* Aviso con un mensaje y un ícono; no se dibuja nada si el mensaje está vacío. *@
 @if (!string.IsNullOrWhiteSpace(Message))
 {
     <div class="alert @Kind" role="@(Kind == "error" ? "alert" : "status")">
@@ -8,6 +9,6 @@
 
 @code {
     [Parameter] public string? Message { get; set; }
-    // error | warn | ok
+    // Tipo de aviso (define el color): error | warn | ok
     [Parameter] public string Kind { get; set; } = "error";
 }

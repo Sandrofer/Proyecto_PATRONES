@@ -8,6 +8,7 @@ using Pos.Shared;
 
 namespace Pos.UnitTests.Application;
 
+// Pruebas del registro de una venta (P01 a P06): reglas, sesión cerrada, fallos de Odoo e idempotencia.
 public class RegisterSaleInteractorTests
 {
     readonly IIdempotencyStore _store = new InMemoryIdempotencyStore();
@@ -171,7 +172,7 @@ public class RegisterSaleInteractorTests
     {
         var key = Guid.NewGuid();
         var gateway = TestData.Gateway();
-        // Simulates an API restart: the order already exists in Odoo with this uuid.
+        // Simula un reinicio de la API: la orden ya existe en Odoo con este uuid.
         gateway.FindOrderByReferenceAsync(key, Arg.Any<CancellationToken>()).Returns(Order);
 
         var result = await Create(gateway).HandleAsync(key, TestData.TwoProducts(), default);

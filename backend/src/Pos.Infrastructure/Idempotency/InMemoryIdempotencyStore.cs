@@ -4,13 +4,15 @@ using Pos.Shared;
 
 namespace Pos.Infrastructure.Idempotency;
 
-// Protects against concurrent duplicates while the API is running.
-// Durability across restarts comes from Odoo itself: every order is sent with
-// the Idempotency-Key as its uuid and the use case searches it before creating.
+// Protege contra duplicados concurrentes mientras la API está en ejecución.
+// La durabilidad ante reinicios la da el propio Odoo: cada orden se envía con
+// la Idempotency-Key como su uuid y el caso de uso la busca antes de crear.
 public sealed class InMemoryIdempotencyStore : IIdempotencyStore
 {
+    // Clave -> resultado. Un valor null significa "en curso"; con valor, "completada".
     readonly ConcurrentDictionary<Guid, SaleRegistrationDto?> _entries = new();
 
+    // Intenta reclamar la clave: si es nueva queda "en curso"; si ya existe, informa si terminó o sigue en curso.
     public IdempotencyClaim Claim(Guid key)
     {
         if (_entries.TryAdd(key, null))
@@ -21,7 +23,9 @@ public sealed class InMemoryIdempotencyStore : IIdempotencyStore
             : new IdempotencyClaim(IdempotencyClaimStatus.InProgress);
     }
 
+    // Guarda el resultado final de la operación.
     public void Complete(Guid key, SaleRegistrationDto result) => _entries[key] = result;
 
+    // Elimina la clave para permitir reintentar.
     public void Release(Guid key) => _entries.TryRemove(key, out _);
 }

@@ -5,7 +5,7 @@ using Pos.Shared;
 
 namespace Pos.Frontend.UnitTests;
 
-// The cashier sees why a discount is not allowed before calling the API.
+// El cajero ve por qué un descuento no está permitido antes de llamar a la API.
 public class DiscountValidationTests
 {
     static readonly DiscountPolicyDto[] Policies =

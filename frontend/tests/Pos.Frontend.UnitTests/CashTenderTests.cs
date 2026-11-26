@@ -5,7 +5,7 @@ using Pos.Shared;
 
 namespace Pos.Frontend.UnitTests;
 
-// The cashier sees the change at once and cannot charge with too little cash.
+// El cajero ve el vuelto de inmediato y no puede cobrar con efectivo insuficiente.
 public class CashTenderTests
 {
     static CheckoutUseCase Checkout(IPosApi? api = null)
@@ -14,7 +14,7 @@ public class CashTenderTests
         {
             Policies = [new DiscountPolicyDto("NONE", "Sin descuento", false, null)]
         };
-        c.Cart.Add(new CartProduct(1, "Café", null, 2.50m, 15m, false));   // 2.88
+        c.Cart.Add(new CartProduct(1, "Café", null, 2.50m, 15m, false));   // 2.88 (precio con IVA)
         return c;
     }
 

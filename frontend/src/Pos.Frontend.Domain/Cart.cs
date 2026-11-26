@@ -1,17 +1,21 @@
 namespace Pos.Frontend.Domain;
 
-// Product data the cart needs. Prices are the ones Odoo reported through the API.
-// QuantityAvailable: stock reported by Odoo; null = no stock control.
+// Datos del producto que necesita el carrito. Los precios son los que Odoo informó a través de la API.
+// QuantityAvailable: stock informado por Odoo; null = sin control de stock.
 public sealed record CartProduct(int Id, string Name, string? Code, decimal UnitPrice, decimal TaxPercent, bool TaxIncluded,
     decimal? QuantityAvailable = null)
 {
+    // Un producto con stock cero o negativo está agotado.
     public bool IsOutOfStock => QuantityAvailable is <= 0;
 }
 
+// Una línea del carrito: un producto y su cantidad.
 public sealed record CartLine(CartProduct Product, decimal Quantity)
 {
+    // Subtotal de la línea con IVA, sin descuento.
     public decimal Subtotal => Taxes(Product, Product.UnitPrice * Quantity).Total;
 
+    // Calcula subtotal sin IVA, IVA y total de un monto; si el IVA ya viene incluido en el precio, lo separa.
     internal static (decimal Untaxed, decimal Tax, decimal Total) Taxes(CartProduct product, decimal amount)
     {
         decimal untaxed = product.TaxIncluded ? amount / (1 + product.TaxPercent / 100m) : amount;
@@ -21,13 +25,14 @@ public sealed record CartLine(CartProduct Product, decimal Quantity)
     }
 }
 
+// Totales del carrito: subtotal sin IVA, IVA y total.
 public sealed record CartTotals(decimal Untaxed, decimal Tax, decimal Total);
 
-// Cart of a sale in preparation. Pure C#: no Blazor, no HTTP (RNF-02).
-// The total is provisional; the API recalculates it with Odoo's data.
+// Carrito de una venta en preparación. C# puro: sin Blazor ni HTTP (RNF-02).
+// El total es provisional; la API lo recalcula con los datos de Odoo.
 public sealed class Cart
 {
-    // Same limits as the API (one sale is a counter sale, not a wholesale order).
+    // Mismos límites que la API (una venta es de mostrador, no un pedido al por mayor).
     public const int MaxQuantityPerLine = 999;
     public const int MaxLines = 50;
 
@@ -36,8 +41,10 @@ public sealed class Cart
     public IReadOnlyList<CartLine> Lines => _lines;
     public bool IsEmpty => _lines.Count == 0;
 
+    // Evento que avisa a la pantalla cuando el carrito cambia.
     public event Action? Changed;
 
+    // Agrega un producto (o suma cantidad si ya estaba) validando cantidad, tope de líneas y stock.
     public void Add(CartProduct product, decimal quantity = 1)
     {
         EnsureValidQuantity(quantity);
@@ -53,6 +60,7 @@ public sealed class Cart
         Changed?.Invoke();
     }
 
+    // Cambia la cantidad de un producto que ya está en el carrito.
     public void SetQuantity(int productId, decimal quantity)
     {
         EnsureValidQuantity(quantity);
@@ -64,18 +72,21 @@ public sealed class Cart
         Changed?.Invoke();
     }
 
+    // Quita un producto del carrito.
     public void Remove(int productId)
     {
         if (_lines.RemoveAll(l => l.Product.Id == productId) > 0)
             Changed?.Invoke();
     }
 
+    // Vacía el carrito.
     public void Clear()
     {
         _lines.Clear();
         Changed?.Invoke();
     }
 
+    // Totales provisionales, aplicando el porcentaje de descuento indicado.
     public CartTotals CalculateTotals(decimal discountPercent = 0m)
     {
         decimal untaxed = 0, tax = 0;
@@ -88,10 +99,11 @@ public sealed class Cart
         return new CartTotals(untaxed, tax, untaxed + tax);
     }
 
+    // Unidades que aún se pueden agregar (null si el producto no controla stock).
     public static decimal? RemainingStock(CartProduct product, decimal inCart) =>
         product.QuantityAvailable is decimal available ? available - inCart : null;
 
-    // Same rule as the API (RN-09); the API checks it again with fresh stock.
+    // Misma regla que la API (RN-09); la API la comprueba de nuevo con el stock actualizado.
     static void EnsureStock(CartProduct product, decimal quantity)
     {
         if (product.QuantityAvailable is not decimal available || quantity <= available)
@@ -101,7 +113,7 @@ public sealed class Cart
             : $"Solo hay {available:0.##} unidades de '{product.Name}'.");
     }
 
-    // Products are sold by unit (RN-11): whole numbers greater than zero.
+    // Los productos se venden por unidad (RN-11): números enteros mayores que cero.
     static void EnsureValidQuantity(decimal quantity)
     {
         if (quantity <= 0)

@@ -8,7 +8,7 @@ using Pos.Shared;
 
 namespace Pos.Frontend.UnitTests;
 
-// P08: understandable errors when the .NET API fails.
+// P08: errores comprensibles cuando falla la API .NET.
 public class ApiErrorAndCheckoutTests
 {
     sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

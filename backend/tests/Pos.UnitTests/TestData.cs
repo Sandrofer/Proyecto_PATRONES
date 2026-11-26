@@ -8,6 +8,7 @@ using Pos.Shared;
 
 namespace Pos.UnitTests;
 
+// Datos de ejemplo compartidos por las pruebas: productos, métodos de pago, sesión y solicitudes de venta.
 static class TestData
 {
     public static readonly TaxSet Iva15 = new([new TaxRule(1, 15m, PriceIncluded: false)]);
@@ -32,7 +33,7 @@ static class TestData
             new VolumeDiscountPolicy(100m, 5m)
         }.Concat(extra));
 
-    // Gateway double with an open session and the three catalog products.
+    // Doble de la puerta de entrada a Odoo, con una sesión abierta y los tres productos del catálogo.
     public static IPosGateway Gateway(PosSession? session = null)
     {
         var gateway = Substitute.For<IPosGateway>();

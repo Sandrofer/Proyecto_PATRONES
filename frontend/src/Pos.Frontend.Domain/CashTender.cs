@@ -1,15 +1,16 @@
 namespace Pos.Frontend.Domain;
 
-// Same rule as the API's CashTender (RF-11, cash payment): the browser uses it
-// to show the change and warn at once; the API checks it again.
+// Misma regla que el CashTender de la API (RF-11, pago en efectivo): el navegador lo usa
+// para mostrar el vuelto y avisar de inmediato; la API lo comprueba de nuevo.
 public static class CashTender
 {
+    // Vuelto máximo permitido, igual que en la API.
     public const decimal MaxChange = 100m;
 
-    // Bills a customer usually hands over (Ecuador, USD).
+    // Billetes que un cliente suele entregar (Ecuador, USD).
     static readonly decimal[] Bills = [1m, 5m, 10m, 20m, 50m, 100m];
 
-    // tendered null = exact amount. Returns an error message or null.
+    // tendered null = monto exacto. Devuelve un mensaje de error o null.
     public static string? Validate(decimal amountDue, decimal? tendered)
     {
         if (tendered is not decimal amount)
@@ -25,10 +26,11 @@ public static class CashTender
         return null;
     }
 
+    // Vuelto a devolver: lo recibido menos lo que se debe (0 si es exacto o insuficiente).
     public static decimal Change(decimal amountDue, decimal? tendered) =>
         tendered is decimal amount && amount > amountDue ? amount - amountDue : 0m;
 
-    // Up to three bills that cover the total, for one-click entry.
+    // Hasta tres billetes que cubren el total, para ingresarlos con un clic.
     public static IReadOnlyList<decimal> SuggestedBills(decimal amountDue) =>
         Bills.Where(b => b > amountDue && b - amountDue <= MaxChange).Take(3).ToList();
 }

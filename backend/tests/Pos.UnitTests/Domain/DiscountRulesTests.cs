@@ -8,13 +8,13 @@ using Pos.Shared;
 
 namespace Pos.UnitTests.Domain;
 
-// RN-04 / RF-08: every discount condition, and the sale limits.
+// RN-04 / RF-08: cada condición de descuento y los límites de la venta.
 public class DiscountRulesTests
 {
     static Sale SaleOf(decimal quantity)
     {
         var sale = new Sale(Guid.NewGuid());
-        sale.AddProduct(TestData.Coffee, quantity);   // 2.50 + 15 % = 2.875 each
+        sale.AddProduct(TestData.Coffee, quantity);   // 2.50 + 15 % = 2.875 cada uno
         return sale;
     }
 

@@ -2,7 +2,7 @@ using Pos.Frontend.Domain;
 
 namespace Pos.Frontend.UnitTests;
 
-// P07: cart, quantities and provisional total.
+// P07: carrito, cantidades y total provisional.
 public class CartTests
 {
     static readonly CartProduct Coffee = new(10, "Café", "CAF", 2.50m, 15m, false);

@@ -1,3 +1,4 @@
+@* Enrutador de la aplicación: busca la pantalla según la dirección y usa MainLayout como diseño. *@
 <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />

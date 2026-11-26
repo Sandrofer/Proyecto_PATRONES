@@ -47,7 +47,7 @@ public class VolumeTests(ITestOutputHelper output)
 
     // ---------- Cédulas ----------
 
-    // Builds a valid cedula with the official modulo-10 algorithm.
+    // Construye una cédula válida con el algoritmo oficial módulo 10.
     static string MakeCedula(Random rnd)
     {
         int province = rnd.Next(1, 25);
@@ -79,7 +79,7 @@ public class VolumeTests(ITestOutputHelper output)
                 string cedula = MakeCedula(rnd);
                 Assert.True(Cedula.IsValid(cedula), $"Debía ser válida: {cedula}");
 
-                // Changing only the check digit must always invalidate it.
+                // Cambiar solo el dígito verificador debe invalidarla siempre.
                 int wrong = (cedula[9] - '0' + rnd.Next(1, 10)) % 10;
                 Assert.False(Cedula.IsValid(cedula[..9] + wrong), $"Debía ser inválida: {cedula[..9]}{wrong}");
             }
@@ -117,7 +117,7 @@ public class VolumeTests(ITestOutputHelper output)
         {
             for (int i = 0; i < Count; i++)
             {
-                // The search is trimmed first, so build text that does not start/end with a space.
+                // La búsqueda se recorta primero, así que el texto no debe empezar ni terminar con espacio.
                 string search = "a" + RandomText(rnd, SearchAlphabet, 0, 40) + "b";
                 Assert.Null(InputRules.ValidateSearch(search));
                 Assert.NotNull(InputRules.ValidateSearch(Inject(rnd, search, Forbidden)));
@@ -125,7 +125,7 @@ public class VolumeTests(ITestOutputHelper output)
                 string code = RandomText(rnd, CodeAlphabet, 2, 25);
                 Assert.Null(InputRules.ValidateProductCode(code));
                 Assert.NotNull(InputRules.ValidateProductCode(Inject(rnd, code, Forbidden)));
-                // A space inside a code is rejected (at the ends it would just be trimmed).
+                // Un espacio dentro de un código se rechaza (en los extremos simplemente se recortaría).
                 Assert.NotNull(InputRules.ValidateProductCode(code.Insert(rnd.Next(1, code.Length), " ")));
             }
         });
@@ -170,7 +170,7 @@ public class VolumeTests(ITestOutputHelper output)
                 Assert.Equal(extra, cash.Change);
                 Assert.True(cash.Change >= 0 && cash.Change <= CashTender.MaxChange);
 
-                // Paying less than the total is always rejected.
+                // Pagar menos que el total se rechaza siempre.
                 if (due > 0.01m)
                     Assert.Throws<DomainException>(() => CashTender.Create(due, due - 0.01m));
             }
@@ -275,24 +275,24 @@ public class VolumeTests(ITestOutputHelper output)
 
         var watch = Stopwatch.StartNew();
 
-        // No filter: the whole catalog exists, but only 40 come back.
+        // Sin filtro: existe todo el catálogo, pero solo regresan 40.
         Assert.Equal(40, (await search.HandleAsync(null, null, default)).Count);
 
-        // Name filter: "Producto 1" matches a huge number of products, still capped at 40.
+        // Filtro por nombre: "Producto 1" coincide con una enorme cantidad de productos, pero igual se limita a 40.
         var byName = await search.HandleAsync("Producto 1", null, default);
         Assert.Equal(40, byName.Count);
         Assert.All(byName, p => Assert.Contains("Producto 1", p.Name));
 
-        // Code filter: a unique code returns exactly one product.
+        // Filtro por código: un código único devuelve exactamente un producto.
         var byCode = await search.HandleAsync(null, $"P{Count:D7}", default);
         Assert.Equal(Count, Assert.Single(byCode).Id);
 
-        // Both filters combine with AND.
+        // Ambos filtros se combinan con AND.
         var both = await search.HandleAsync("Producto 5", "P0000005", default);
         Assert.Equal(5, Assert.Single(both).Id);
         Assert.Empty(await search.HandleAsync("Producto 6", "P0000005", default));
 
-        // A filter nobody matches returns an empty list.
+        // Un filtro que nadie cumple devuelve una lista vacía.
         Assert.Empty(await search.HandleAsync("no-existe", null, default));
 
         watch.Stop();

@@ -5,6 +5,7 @@ using Pos.Shared;
 
 namespace Pos.Frontend.UnitTests;
 
+// Pruebas del stock en el carrito: no se puede vender más de lo que hay.
 public class CartStockTests
 {
     static CartProduct Croissant(decimal? stock) => new(4, "Croissant", "CRO-01", 1.80m, 15m, false, stock);
@@ -45,6 +46,7 @@ public class CartStockTests
     }
 }
 
+// Pruebas de validación del cliente (cédula y nombre) antes de cobrar.
 public class CheckoutCustomerTests
 {
     [Theory]
@@ -88,6 +90,7 @@ public class CheckoutCustomerTests
     }
 }
 
+// Pruebas de cantidades enteras en el carrito.
 public class CartWholeQuantityTests
 {
     static readonly CartProduct Coffee = new(1, "Café", "CAF-01", 1.50m, 15m, false, 10);
@@ -109,6 +112,7 @@ public class CartWholeQuantityTests
         Assert.ThrowsAny<ArgumentException>(() => new Cart().Add(Coffee, 0.5m));
 }
 
+// Pruebas de validación del usuario al iniciar sesión.
 public class LoginInputTests
 {
     [Fact]

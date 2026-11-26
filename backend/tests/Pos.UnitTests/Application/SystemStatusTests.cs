@@ -6,7 +6,7 @@ using Pos.Application.Status;
 
 namespace Pos.UnitTests.Application;
 
-// GET /api/status: "Odoo is down" is an answer, never an exception.
+// GET /api/status: "Odoo está caído" es una respuesta, nunca una excepción.
 public class SystemStatusTests
 {
     [Fact]

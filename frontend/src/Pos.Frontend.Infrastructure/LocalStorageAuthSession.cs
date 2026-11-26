@@ -5,19 +5,23 @@ using Pos.Shared;
 
 namespace Pos.Frontend.Infrastructure;
 
-// Keeps the operator's JWT in the browser's sessionStorage (cleared when the
-// tab is closed). The Odoo API key never reaches the browser.
+// Guarda el JWT del cajero en el sessionStorage del navegador (se borra al cerrar la
+// pestaña). La API key de Odoo nunca llega al navegador.
 public sealed class BrowserAuthSession(IJSRuntime js) : IAuthSession
 {
+    // Nombre con el que se guarda la sesión en el navegador.
     const string StorageKey = "pos.auth";
+    // Sesión actual (null = no hay sesión iniciada).
     LoginResponse? _current;
 
     public event Action? Changed;
 
+    // El token solo se entrega mientras no haya vencido.
     public string? AccessToken => IsAuthenticated ? _current!.AccessToken : null;
     public string? OperatorName => _current?.OperatorName;
     public bool IsAuthenticated => _current is not null && _current.ExpiresAtUtc > DateTime.UtcNow;
 
+    // Recupera la sesión guardada (por ejemplo, tras recargar la página).
     public async Task InitializeAsync()
     {
         try
@@ -31,6 +35,7 @@ public sealed class BrowserAuthSession(IJSRuntime js) : IAuthSession
         }
     }
 
+    // Inicia sesión: guarda la respuesta del login en memoria y en el navegador.
     public async Task SignInAsync(LoginResponse response)
     {
         _current = response;
@@ -38,6 +43,7 @@ public sealed class BrowserAuthSession(IJSRuntime js) : IAuthSession
         Changed?.Invoke();
     }
 
+    // Cierra la sesión: borra los datos en memoria y en el navegador.
     public async Task SignOutAsync()
     {
         _current = null;

@@ -11,7 +11,7 @@ using Pos.Shared;
 
 namespace Pos.IntegrationTests;
 
-// Runs only when POS_RUN_INTEGRATION=1, because it creates a real sale in Odoo.
+// Se ejecuta solo cuando POS_RUN_INTEGRATION=1, porque crea una venta real en Odoo.
 public sealed class OdooFactAttribute : FactAttribute
 {
     public OdooFactAttribute()
@@ -21,20 +21,22 @@ public sealed class OdooFactAttribute : FactAttribute
     }
 }
 
-// P09: register and verify in Odoo a sale of two products paid in cash,
-// going through the real use case and the real Odoo adapter (no doubles).
+// P09: registrar y verificar en Odoo una venta de dos productos pagada en efectivo,
+// pasando por el caso de uso real y el adaptador real de Odoo (sin dobles de prueba).
 public class OdooSaleIntegrationTests
 {
+    // Cajero falso para la prueba.
     sealed class TestOperator : ICurrentOperator
     {
         public string Name => "prueba-integracion";
         public int? OdooUserId => null;
     }
 
+    // Crea el adaptador real de Odoo usando la configuración y los secretos de la API.
     static OdooPosGateway CreateGateway()
     {
         var config = new ConfigurationBuilder()
-            .AddUserSecrets("pos-odoo-api-2026")   // same secrets as Pos.Api
+            .AddUserSecrets("pos-odoo-api-2026")   // los mismos secretos que Pos.Api
             .AddEnvironmentVariables()
             .Build();
         var odoo = new OdooOptions();
@@ -76,7 +78,7 @@ public class OdooSaleIntegrationTests
         Assert.Equal(SaleRegistrationOutcome.Registered, result.Outcome);
         Assert.NotNull(result.OrderId);
 
-        // Verify in Odoo what was really stored.
+        // Se verifica en Odoo lo que realmente se guardó.
         var detail = await gateway.GetOrderAsync(result.OrderId!.Value, default);
         Assert.NotNull(detail);
         Assert.Equal("paid", detail.State);
@@ -85,7 +87,7 @@ public class OdooSaleIntegrationTests
         Assert.Equal(detail.AmountTotal, detail.AmountPaid);
         Assert.Contains(detail.Payments, p => p.Amount == detail.AmountTotal);
 
-        // The same operation again: Odoo already has the uuid, no second order.
+        // La misma operación otra vez: Odoo ya tiene el uuid, no se crea una segunda orden.
         var again = await new RegisterSaleInteractor(
             gateway,
             new SaleBuilder(gateway, new DiscountPolicyCatalog([new NoDiscountPolicy()])),

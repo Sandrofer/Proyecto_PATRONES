@@ -1,8 +1,9 @@
-@* Receipt for an 80 mm thermal printer (also prints fine on A4). Only visible
-   when printing: see "@media print" in app.css. It is a sale voucher, not an
-   SRI electronic invoice (out of scope, section 12 of the project spec). *@
+@* Comprobante para impresora térmica de 80 mm (también se imprime bien en A4). Solo es visible
+   al imprimir: ver "@media print" en app.css. Es un comprobante de venta, no una
+   factura electrónica del SRI (fuera del alcance, sección 12 de la especificación del proyecto). *@
 
 <div class="print-receipt" aria-hidden="true">
+    @* Encabezado: datos del emisor (nombre, RUC, dirección y teléfono). *@
     <div class="r-center">
         <div class="r-title">@(Sale.Company?.Name ?? "Cafetería UTA")</div>
         @if (!string.IsNullOrWhiteSpace(Sale.Company?.Vat)) { <div>RUC: @Sale.Company!.Vat</div> }
@@ -10,6 +11,7 @@
         @if (!string.IsNullOrWhiteSpace(Sale.Company?.Phone)) { <div>Tel.: @Sale.Company!.Phone</div> }
     </div>
     <div class="r-rule"></div>
+    @* Datos de la venta: número, fecha, cajero, caja y cliente. *@
     <div class="r-center r-strong">COMPROBANTE DE VENTA</div>
     <div class="r-row"><span>N.º</span><span>@Sale.Name</span></div>
     <div class="r-row"><span>Fecha</span><span>@Sale.DateOrderUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</span></div>
@@ -20,6 +22,7 @@
     <div class="r-row"><span>C.I./RUC</span><span>@(Sale.CustomerIdentification ?? "9999999999")</span></div>
     <div class="r-rule"></div>
 
+    @* Líneas de la venta: cantidad, descripción y total con IVA. *@
     <table class="r-lines">
         <thead><tr><th>Cant.</th><th>Descripción</th><th class="num">Total</th></tr></thead>
         <tbody>
@@ -38,6 +41,7 @@
     </table>
 
     <div class="r-rule"></div>
+    @* Totales, pagos recibidos y vuelto. *@
     <div class="r-row"><span>Subtotal sin IVA</span><span>@Ui.Money(Sale.AmountTotal - Sale.AmountTax)</span></div>
     <div class="r-row"><span>IVA</span><span>@Ui.Money(Sale.AmountTax)</span></div>
     <div class="r-row r-total"><span>TOTAL</span><span>@Ui.Money(Sale.AmountTotal)</span></div>
@@ -50,6 +54,7 @@
         <div class="r-row r-strong"><span>Vuelto</span><span>@Ui.Money(Sale.AmountReturn)</span></div>
     }
     <div class="r-rule"></div>
+    @* Pie del comprobante. *@
     <div class="r-center">¡Gracias por su compra!</div>
     <div class="r-center r-note">
         Documento sin validez tributaria. Registrado en Odoo (Id @Sale.Id).
@@ -58,8 +63,10 @@
 </div>
 
 @code {
+    // Venta que se imprime.
     [Parameter, EditorRequired] public SaleDetailDto Sale { get; set; } = default!;
 
+    // Dirección del emisor: calle y ciudad separadas por coma (null si no hay datos).
     string? Address
     {
         get

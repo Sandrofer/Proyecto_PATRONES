@@ -1,3 +1,4 @@
+@* Ventana de confirmación (modal): muestra un mensaje y dos botones. No se cierra al hacer clic fuera. *@
 @if (Open)
 {
     <div class="modal-backdrop" @onkeydown="OnKey">
@@ -13,18 +14,20 @@
 }
 
 @code {
+    // Si es verdadero, la ventana se muestra.
     [Parameter] public bool Open { get; set; }
     [Parameter] public string Title { get; set; } = "Confirmar";
     [Parameter] public string? Message { get; set; }
     [Parameter] public string ConfirmText { get; set; } = "Aceptar";
     [Parameter] public string CancelText { get; set; } = "Cancelar";
+    // Acciones que se ejecutan al confirmar o al cancelar.
     [Parameter] public EventCallback OnConfirm { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
     ElementReference cancelButton;
     bool wasOpen;
 
-    // The safe option takes the focus, so Enter never deletes by accident.
+    // La opción segura recibe el foco, así Enter nunca borra por accidente.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (Open && !wasOpen)
@@ -32,6 +35,7 @@
         wasOpen = Open;
     }
 
+    // La tecla Esc equivale a cancelar.
     async Task OnKey(KeyboardEventArgs e)
     {
         if (e.Key == "Escape")

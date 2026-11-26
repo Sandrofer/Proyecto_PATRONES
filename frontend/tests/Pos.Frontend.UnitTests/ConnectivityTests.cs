@@ -4,8 +4,8 @@ using Pos.Shared;
 
 namespace Pos.Frontend.UnitTests;
 
-// The POS notices at once when Odoo or the API goes down, blocks charging,
-// and recovers by itself.
+// El POS se da cuenta de inmediato cuando Odoo o la API se caen, bloquea el cobro
+// y se recupera solo.
 public class ConnectivityTests
 {
     static SystemStatusDto Status(bool odoo, bool session) =>
@@ -53,7 +53,7 @@ public class ConnectivityTests
     {
         var state = new ConnectivityState();
         state.Observe(503, true, true);
-        state.Observe(200, failed: false, touchesOdoo: false);   // e.g. discount policies
+        state.Observe(200, failed: false, touchesOdoo: false);   // p. ej. las políticas de descuento
         Assert.Equal(ConnectionStatus.OdooDown, state.Status);
     }
 

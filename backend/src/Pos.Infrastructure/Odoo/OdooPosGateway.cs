@@ -9,21 +9,25 @@ using Pos.Shared;
 
 namespace Pos.Infrastructure.Odoo;
 
-// Adapter: implements the Application port IPosGateway on top of Odoo 20
-// models (product.product, account.tax, pos.session, pos.order...).
-// All knowledge about Odoo field names and payload shapes lives here.
+// Adaptador: implementa el puerto IPosGateway de Application sobre los modelos
+// de Odoo 20 (product.product, account.tax, pos.session, pos.order...).
+// Todo el conocimiento sobre nombres de campos y formas de payload de Odoo vive aquí.
 public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> options) : IPosGateway
 {
+    // Estados de Odoo que significan "venta registrada y pagada".
     static readonly string[] RegisteredStates = ["paid", "done", "invoiced"];
+    // Id de la configuración del punto de venta en Odoo.
     readonly int _configId = options.Value.PosConfigId;
 
+    // Campos del producto que se piden a Odoo.
     static readonly string[] ProductFields =
         ["id", "name", "default_code", "lst_price", "taxes_id", "available_in_pos", "sale_ok", "is_storable", "qty_available"];
 
+    // Busca productos habilitados para el POS, filtrando por nombre y/o código (referencia o código de barras).
     public async Task<IReadOnlyList<CatalogProduct>> SearchProductsAsync(string? name, string? code, int limit, CancellationToken ct)
     {
         var domain = new JsonArray(Cond("available_in_pos", "=", true), Cond("sale_ok", "=", true));
-        // Both filters are optional and combined with AND (Odoo domains are ANDed by default).
+        // Ambos filtros son opcionales y se combinan con AND (los dominios de Odoo se unen con AND por defecto).
         if (name is not null)
             domain.Add(Cond("name", "ilike", name));
         if (code is not null)
@@ -37,6 +41,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         return await ToProductsAsync(rows, ct);
     }
 
+    // Lee productos por id (para obtener sus precios e impuestos reales).
     public async Task<IReadOnlyList<CatalogProduct>> GetProductsAsync(IReadOnlyCollection<int> productIds, CancellationToken ct)
     {
         var rows = await SearchReadAsync("product.product",
@@ -45,6 +50,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         return await ToProductsAsync(rows, ct);
     }
 
+    // Obtiene la sesión de caja no cerrada del punto de venta y sus métodos de pago.
     public async Task<PosSession?> GetActiveSessionAsync(CancellationToken ct)
     {
         var rows = await SearchReadAsync("pos.session",
@@ -65,6 +71,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             methods.Select(m => new PaymentMethod(Int(m!["id"]), Str(m["name"]) ?? "", Str(m["type"]) == "cash")).ToList());
     }
 
+    // Lee de la compañía de Odoo cómo redondea los impuestos (global o por línea).
     public async Task<TaxRoundingMode> GetTaxRoundingModeAsync(CancellationToken ct)
     {
         var rows = await SearchReadAsync("pos.config", new JsonArray(Cond("id", "=", _configId)), ["company_id"], ct, 1);
@@ -77,6 +84,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             : TaxRoundingMode.PerLine;
     }
 
+    // Busca una orden ya registrada (pagada) por su uuid; las órdenes en borrador no cuentan.
     public async Task<RegisteredOrder?> FindOrderByReferenceAsync(Guid reference, CancellationToken ct)
     {
         var rows = await SearchReadAsync("pos.order",
@@ -86,10 +94,12 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             return null;
 
         var order = ToRegisteredOrder(rows[0]!);
-        // A draft order is not a registered sale: sync_from_ui will update it.
+        // Una orden en borrador no es una venta registrada: sync_from_ui la actualizará.
         return RegisteredStates.Contains(order.State) ? order : null;
     }
 
+    // Registra en Odoo la venta con su pago en efectivo usando pos.order.sync_from_ui,
+    // y luego vuelve a leer la orden para confirmar lo que Odoo realmente guardó.
     public async Task<RegisteredOrder> SubmitPaidOrderAsync(OrderSubmission submission, CancellationToken ct)
     {
         var sale = submission.Sale;
@@ -97,6 +107,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         var cash = submission.Cash ?? CashTender.Create(totals.AmountTotal, null);
         string now = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
+        // Líneas de la orden: producto, cantidad, precio, descuento, subtotales e impuestos.
         var lines = new JsonArray();
         foreach (var amounts in totals.Lines)
         {
@@ -115,7 +126,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             }));
         }
 
-        // Customer: found in Odoo by cedula (vat) or created. null = consumidor final.
+        // Cliente: se busca en Odoo por cédula (vat) o se crea. null = consumidor final.
         int? partnerId = sale.Customer is null ? null
             : await FindOrCreatePartnerAsync(sale.Customer.Identification.Value, sale.Customer.Name, ct);
 
@@ -128,11 +139,11 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             ["date_order"] = now,
             ["amount_tax"] = totals.AmountTax,
             ["amount_total"] = totals.AmountTotal,
-            // Odoo convention: the payment carries the cash received and
-            // amount_return (negative) makes Odoo add the change line itself.
+            // Convención de Odoo: el pago lleva el efectivo recibido y
+            // amount_return (negativo) hace que Odoo agregue por sí mismo la línea del vuelto.
             ["amount_paid"] = cash.AmountTendered,
             ["amount_return"] = -cash.Change,
-            // The cashier (Odoo user) who made the sale.
+            // El cajero (usuario de Odoo) que hizo la venta.
             ["user_id"] = submission.OperatorUserId is int uid ? uid : null,
             ["lines"] = lines,
             ["payment_ids"] = new JsonArray(Create(new JsonObject
@@ -146,7 +157,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
 
         await odoo.CallAsync("pos.order", "sync_from_ui", new { orders = new JsonArray(order) }, ct);
 
-        // Read the order back: what we report is what Odoo actually stored (RF-13).
+        // Se vuelve a leer la orden: lo que informamos es lo que Odoo realmente guardó (RF-13).
         var stored = await FindAnyOrderAsync(sale.Reference, ct)
             ?? throw new ExternalServiceRejectedException("Odoo respondió, pero la orden no aparece registrada.");
         if (!RegisteredStates.Contains(stored.State))
@@ -154,6 +165,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         return stored;
     }
 
+    // Historial: las últimas órdenes del punto de venta, de la más reciente a la más antigua.
     public async Task<IReadOnlyList<SaleSummaryDto>> GetRecentOrdersAsync(int limit, CancellationToken ct)
     {
         var rows = await SearchReadAsync("pos.order",
@@ -165,6 +177,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             Dec(r["amount_total"]), Many2OneName(r["session_id"]), Many2OneName(r["user_id"]), Many2OneName(r["partner_id"]))).ToList();
     }
 
+    // Detalle de una orden: cabecera, cédula del cliente, líneas, pagos y datos de la compañía.
     public async Task<SaleDetailDto?> GetOrderAsync(int orderId, CancellationToken ct)
     {
         var rows = await SearchReadAsync("pos.order",
@@ -195,8 +208,8 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             await GetCompanyAsync(Many2OneId(o["company_id"]), ct));
     }
 
-    // Issuer data for the printed receipt. Optional: a failure here must not
-    // hide the sale detail.
+    // Datos del emisor para el comprobante impreso. Es opcional: un fallo aquí no
+    // debe ocultar el detalle de la venta.
     async Task<CompanyDto?> GetCompanyAsync(int companyId, CancellationToken ct)
     {
         if (companyId == 0)
@@ -216,6 +229,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         }
     }
 
+    // Busca un cliente (res.partner) por su cédula, guardada en el campo vat.
     public async Task<CustomerDto?> FindCustomerAsync(string identification, CancellationToken ct)
     {
         var rows = await SearchReadAsync("res.partner", new JsonArray(Cond("vat", "=", identification)),
@@ -224,6 +238,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             : new CustomerDto(Int(rows[0]!["id"]), Str(rows[0]!["vat"]) ?? identification, Str(rows[0]!["name"]) ?? "");
     }
 
+    // Devuelve el id del cliente en Odoo; si no existe, lo crea.
     async Task<int> FindOrCreatePartnerAsync(string identification, string name, CancellationToken ct)
     {
         var existing = await FindCustomerAsync(identification, ct);
@@ -235,6 +250,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         return created is JsonArray a && a.Count > 0 ? Int(a[0]) : Int(created);
     }
 
+    // Busca una orden por uuid sin importar su estado (se usa para verificar lo que Odoo guardó).
     async Task<RegisteredOrder?> FindAnyOrderAsync(Guid reference, CancellationToken ct)
     {
         var rows = await SearchReadAsync("pos.order", new JsonArray(Cond("uuid", "=", reference.ToString())),
@@ -242,6 +258,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         return rows.Count == 0 ? null : ToRegisteredOrder(rows[0]!);
     }
 
+    // Convierte filas de producto de Odoo en productos del dominio, leyendo también sus impuestos.
     async Task<IReadOnlyList<CatalogProduct>> ToProductsAsync(JsonArray rows, CancellationToken ct)
     {
         var taxIds = rows.SelectMany(r => IdList(r!["taxes_id"])).Distinct().ToList();
@@ -253,6 +270,7 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
                 ["id", "name", "amount", "amount_type", "price_include"], ct);
             foreach (var t in taxRows)
             {
+                // Este POS solo admite impuestos porcentuales.
                 if (Str(t!["amount_type"]) != "percent")
                     throw new ExternalServiceRejectedException(
                         $"El impuesto '{Str(t["name"])}' no es porcentual; este POS solo admite impuestos porcentuales.");
@@ -267,11 +285,12 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             Dec(r["lst_price"]),
             new TaxSet(IdList(r["taxes_id"]).Where(taxes.ContainsKey).Select(id => taxes[id])),
             Bool(r["available_in_pos"]) && Bool(r["sale_ok"]),
-            // Stock is only reliable for storable products (RF-02).
+            // El stock solo es confiable en productos con inventario (RF-02).
             Bool(r["is_storable"]) ? Dec(r["qty_available"]) : null,
             Image(r["image_128"]))).ToList();
     }
 
+    // Consulta genérica a Odoo (search_read): modelo, filtro (dominio), campos, límite y orden.
     async Task<JsonArray> SearchReadAsync(string model, JsonArray domain, string[] fields, CancellationToken ct,
         int? limit = null, string? order = null)
     {
@@ -286,26 +305,30 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         return await odoo.CallAsync(model, "search_read", args, ct) as JsonArray ?? [];
     }
 
+    // Convierte una fila de orden de Odoo en la orden registrada del dominio.
     static RegisteredOrder ToRegisteredOrder(JsonNode row) =>
         new(Int(row["id"]), Str(row["name"]) ?? "", Str(row["state"]) ?? "", Dec(row["amount_total"]), Dec(row["amount_return"]));
 
-    // Odoo ORM command (0, 0, values) = create a related record.
+    // Comando del ORM de Odoo (0, 0, valores) = crear un registro relacionado.
     static JsonArray Create(JsonObject values) => new(0, 0, values);
 
+    // Condición de un dominio de Odoo: [campo, operador, valor].
     static JsonArray Cond(string field, string op, JsonNode? value) => new(field, op, value);
 
-    // Odoo returns `false` for empty values, so every reader tolerates it.
+    // Odoo devuelve `false` para los valores vacíos, así que todos los lectores lo toleran.
     static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     static int Int(JsonNode? n) => n is JsonValue v && v.TryGetValue<int>(out var i) ? i : 0;
     static bool Bool(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) && b;
     static decimal Dec(JsonNode? n) => n is JsonValue v && v.TryGetValue<decimal>(out var d) ? d : 0m;
     static List<int> IdList(JsonNode? n) => n is JsonArray a ? a.Select(Int).ToList() : [];
+    // Un campo "many2one" de Odoo llega como [id, nombre]; estos métodos leen cada parte.
     static int Many2OneId(JsonNode? n) => n is JsonArray a && a.Count > 0 ? Int(a[0]) : 0;
     static string? Many2OneName(JsonNode? n) => n is JsonArray a && a.Count > 1 ? Str(a[1]) : null;
 
-    // Odoo 20 returns binary fields as {"content": base64, ...}; older versions as a string.
+    // Odoo 20 devuelve los campos binarios como {"content": base64, ...}; las versiones anteriores como texto.
     static string? Image(JsonNode? n) => n is JsonObject o ? Str(o["content"]) : Str(n);
 
+    // Convierte una fecha de Odoo (UTC) a DateTime; si no se puede, devuelve la fecha mínima.
     static DateTime Date(JsonNode? n) =>
         DateTime.TryParse(Str(n), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
             ? d : DateTime.MinValue;

@@ -1,3 +1,4 @@
+@* Diseño principal: barra superior, avisos de conexión, confirmación de salida y el contenido de cada pantalla. *@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject IAuthSession Auth
@@ -8,6 +9,7 @@
 
 @if (Auth.IsAuthenticated)
 {
+    @* Barra superior: marca, pestañas, estado de conexión, cajero y botón de salir. *@
     <header class="topbar">
         <a class="brand" href="">
             <span class="brand-mark"><Icon Name="coffee" Size="20" /></span>
@@ -29,6 +31,7 @@
         </div>
     </header>
 
+    @* Aviso de caída de Odoo / API / caja cerrada, o de conexión restablecida. *@
     @if (Connectivity.Status is ConnectionStatus.OdooDown or ConnectionStatus.ApiDown or ConnectionStatus.NoSession)
     {
         <div class="outage @(Connectivity.Status == ConnectionStatus.NoSession ? "warn" : "down")" role="alert">
@@ -72,20 +75,24 @@
         </div>
     }
 }
+@* Ventana de confirmación antes de cerrar la sesión. *@
 <ConfirmDialog Open="@(confirmLogout && Auth.IsAuthenticated)"
                Title="Cerrar sesión"
                Message="@(Checkout.Cart.IsEmpty ? "¿Desea cerrar la sesión?" : "¿Desea cerrar la sesión? La venta actual se descartará.")"
                ConfirmText="Sí, salir" CancelText="No, continuar"
                OnConfirm="LogoutAsync" OnCancel="() => confirmLogout = false" />
 
+@* Aquí se dibuja la pantalla actual. *@
 <main class="@(Auth.IsAuthenticated ? "content" : "content bare")">
     @Body
 </main>
 
 @code {
+    // Permite detener el chequeo periódico al cerrar la aplicación.
     readonly CancellationTokenSource stop = new();
     bool checking, confirmLogout;
 
+    // Clase de color del indicador de conexión.
     string ConnClass => Connectivity.Status switch
     {
         ConnectionStatus.Online => "online",
@@ -94,6 +101,7 @@
         _ => ""
     };
 
+    // Texto del indicador de conexión.
     string ConnLabel => Connectivity.Status switch
     {
         ConnectionStatus.Online => "Odoo conectado",
@@ -103,6 +111,7 @@
         _ => "Comprobando…"
     };
 
+    // Título del aviso de caída.
     string OutageTitle => Connectivity.Status switch
     {
         ConnectionStatus.OdooDown => "Odoo no está disponible.",
@@ -110,13 +119,14 @@
         _ => "La caja está cerrada."
     };
 
+    // Al iniciar: se suscribe a los cambios de conexión y arranca el chequeo periódico.
     protected override void OnInitialized()
     {
         Connectivity.Changed += OnConnectivityChanged;
         _ = MonitorAsync();
     }
 
-    // Periodic status check while the cashier is signed in.
+    // Chequeo periódico del estado mientras el cajero tiene sesión iniciada.
     async Task MonitorAsync()
     {
         while (!stop.IsCancellationRequested)
@@ -134,6 +144,7 @@
         }
     }
 
+    // Botón "Reintentar ahora": consulta el estado de inmediato.
     async Task CheckNowAsync()
     {
         checking = true;
@@ -141,6 +152,7 @@
         checking = false;
     }
 
+    // Consulta el estado a la API; un fallo ya queda reflejado en ConnectivityState.
     async Task CheckCoreAsync()
     {
         try
@@ -149,12 +161,14 @@
         }
         catch (Exception)
         {
-            // A failed check is already reflected in ConnectivityState.
+            // Un chequeo fallido ya queda reflejado en ConnectivityState.
         }
     }
 
+    // Cuando cambia la conexión, se redibuja la pantalla.
     void OnConnectivityChanged() => InvokeAsync(StateHasChanged);
 
+    // Cierra la sesión: descarta la venta en curso, borra el token y va al login.
     async Task LogoutAsync()
     {
         confirmLogout = false;

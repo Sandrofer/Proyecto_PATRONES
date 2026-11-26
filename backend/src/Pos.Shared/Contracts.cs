@@ -1,8 +1,9 @@
 namespace Pos.Shared;
 
-// Contracts shared by the .NET API and the Blazor frontend.
-// They only describe data that travels over HTTP; they contain no behavior.
+// Contratos compartidos por la API .NET y el frontend Blazor.
+// Solo describen los datos que viajan por HTTP; no contienen comportamiento.
 
+// Rutas de la API y nombre de la cabecera de idempotencia.
 public static class ApiRoutes
 {
     public const string Customers = "/api/customers";
@@ -16,16 +17,19 @@ public static class ApiRoutes
     public const string IdempotencyHeader = "Idempotency-Key";
 }
 
-// Health of the integration as seen by the API (Odoo reachable, cash session open).
+// Salud de la integración vista desde la API (Odoo alcanzable, sesión de caja abierta).
 public sealed record SystemStatusDto(bool OdooAvailable, bool SessionOpen, string? SessionName, string Message, DateTime CheckedAtUtc);
 
-// Issuer data printed on the sale receipt (read from the Odoo company).
+// Datos del emisor que se imprimen en el comprobante de venta (leídos de la compañía de Odoo).
 public sealed record CompanyDto(string Name, string? Vat, string? Street, string? City, string? Phone, string? Email);
 
+// Credenciales que envía el cajero para iniciar sesión.
 public sealed record LoginRequest(string Username, string Password);
 
+// Respuesta del inicio de sesión: token, cuándo vence y nombre del cajero.
 public sealed record LoginResponse(string AccessToken, DateTime ExpiresAtUtc, string OperatorName);
 
+// Producto que ve el navegador: precio, IVA, stock disponible e imagen.
 public sealed record ProductDto(
     int Id,
     string Name,
@@ -36,8 +40,10 @@ public sealed record ProductDto(
     decimal? QuantityAvailable,
     string? ImageDataUrl);
 
+// Método de pago de la sesión; IsCash indica si es efectivo.
 public sealed record PaymentMethodDto(int Id, string Name, bool IsCash);
 
+// Sesión de caja abierta con sus métodos de pago.
 public sealed record PosSessionDto(
     int Id,
     string Name,
@@ -46,12 +52,14 @@ public sealed record PosSessionDto(
     string ConfigName,
     IReadOnlyList<PaymentMethodDto> PaymentMethods);
 
-// MinimumAmount / RequiresIdentifiedCustomer let the browser warn before calling the API.
+// MinimumAmount / RequiresIdentifiedCustomer permiten que el navegador avise antes de llamar a la API.
 public sealed record DiscountPolicyDto(string Code, string Description, bool RequiresPercent, decimal? MaxPercent,
     decimal? MinimumAmount = null, bool RequiresIdentifiedCustomer = false);
 
+// Una línea de la solicitud de venta: solo producto y cantidad (el precio nunca viene del navegador).
 public sealed record SaleLineRequest(int ProductId, decimal Quantity);
 
+// Solicitud de venta o de cotización.
 public sealed record SaleRequest(
     IReadOnlyList<SaleLineRequest> Lines,
     string? DiscountPolicyCode,
@@ -59,14 +67,16 @@ public sealed record SaleRequest(
     int PaymentMethodId,
     // null = consumidor final.
     SaleCustomerRequest? Customer = null,
-    // Cash handed over by the customer; null = exact amount (no change).
+    // Efectivo entregado por el cliente; null = monto exacto (sin vuelto).
     decimal? AmountTendered = null);
 
-// Customer identified by an Ecuadorian cedula.
+// Cliente identificado con una cédula ecuatoriana.
 public sealed record SaleCustomerRequest(string Identification, string Name);
 
+// Cliente encontrado en Odoo.
 public sealed record CustomerDto(int Id, string Identification, string Name);
 
+// Línea de una cotización con sus importes calculados por el servidor.
 public sealed record SaleLineQuoteDto(
     int ProductId,
     string ProductName,
@@ -76,6 +86,7 @@ public sealed record SaleLineQuoteDto(
     decimal SubtotalWithoutTax,
     decimal SubtotalWithTax);
 
+// Cotización: totales oficiales calculados por el servidor.
 public sealed record SaleQuoteDto(
     IReadOnlyList<SaleLineQuoteDto> Lines,
     decimal DiscountPercent,
@@ -83,16 +94,18 @@ public sealed record SaleQuoteDto(
     decimal AmountTax,
     decimal AmountTotal);
 
+// Resultado de registrar una venta.
 public enum SaleRegistrationOutcome
 {
-    // Odoo confirmed the order and payment.
+    // Odoo confirmó la orden y el pago.
     Registered,
-    // The same Idempotency-Key was already registered; no new order was created.
+    // La misma Idempotency-Key ya estaba registrada; no se creó una orden nueva.
     AlreadyRegistered,
-    // Odoo did not answer in time: the result is unknown, retry with the same key.
+    // Odoo no respondió a tiempo: el resultado es desconocido, reintente con la misma clave.
     Uncertain
 }
 
+// Respuesta de registrar una venta: resultado, mensaje y datos de la orden de Odoo.
 public sealed record SaleRegistrationDto(
     SaleRegistrationOutcome Outcome,
     string Message,
@@ -100,9 +113,10 @@ public sealed record SaleRegistrationDto(
     string? OrderName,
     string? State,
     decimal? AmountTotal,
-    // Change returned to the customer, as stored by Odoo.
+    // Vuelto entregado al cliente, tal como lo guarda Odoo.
     decimal? Change = null);
 
+// Resumen de una venta para el historial.
 public sealed record SaleSummaryDto(
     int Id,
     string Name,
@@ -113,6 +127,7 @@ public sealed record SaleSummaryDto(
     string? CashierName,
     string? CustomerName = null);
 
+// Línea del detalle de una venta.
 public sealed record SaleDetailLineDto(
     string ProductName,
     decimal Quantity,
@@ -121,9 +136,10 @@ public sealed record SaleDetailLineDto(
     decimal SubtotalWithoutTax,
     decimal SubtotalWithTax);
 
-// IsChange = the negative line Odoo stores for the change returned in cash.
+// IsChange = la línea negativa que Odoo guarda por el vuelto devuelto en efectivo.
 public sealed record SalePaymentDto(string PaymentMethodName, decimal Amount, bool IsChange = false);
 
+// Detalle completo de una venta: cabecera, cliente, importes, líneas, pagos y datos de la compañía.
 public sealed record SaleDetailDto(
     int Id,
     string Name,

@@ -5,26 +5,30 @@ using Pos.Shared;
 
 namespace Pos.Application.Sales;
 
+// Puerto de entrada: caso de uso "registrar una venta".
 public interface IRegisterSaleInputPort
 {
     Task<SaleRegistrationDto> HandleAsync(Guid idempotencyKey, SaleRequest request, CancellationToken ct);
 }
 
-// Registers a sale with its cash payment in Odoo.
-// Guarantees: no success is reported without Odoo's confirmation (RN-07)
-// and a repeated request never creates a second order (RN-08).
+// Registra una venta con su pago en efectivo en Odoo.
+// Garantías: nunca se informa éxito sin la confirmación de Odoo (RN-07)
+// y una solicitud repetida nunca crea una segunda orden (RN-08).
 public sealed class RegisterSaleInteractor(
     IPosGateway gateway,
     SaleBuilder saleBuilder,
     IIdempotencyStore idempotencyStore,
     ICurrentOperator currentOperator) : IRegisterSaleInputPort
 {
+    // Controla la idempotencia alrededor del registro: reclama la clave, registra
+    // y guarda el resultado (o libera la clave si falló o quedó incierto).
     public async Task<SaleRegistrationDto> HandleAsync(Guid idempotencyKey, SaleRequest request, CancellationToken ct)
     {
         if (idempotencyKey == Guid.Empty)
             throw ValidationException.For(ApiRoutes.IdempotencyHeader,
                 "Falta el identificador único de la operación (Idempotency-Key).");
 
+        // Si la clave ya se completó se devuelve el resultado guardado; si está en curso, se rechaza.
         var claim = idempotencyStore.Claim(idempotencyKey);
         if (claim.Status == IdempotencyClaimStatus.Completed)
             return claim.CompletedResult! with { Outcome = SaleRegistrationOutcome.AlreadyRegistered };
@@ -34,6 +38,7 @@ public sealed class RegisterSaleInteractor(
         try
         {
             var result = await RegisterAsync(idempotencyKey, request, ct);
+            // Un resultado incierto no se guarda como completado: se libera para poder consultar de nuevo.
             if (result.Outcome == SaleRegistrationOutcome.Uncertain)
                 idempotencyStore.Release(idempotencyKey);
             else
@@ -47,20 +52,24 @@ public sealed class RegisterSaleInteractor(
         }
     }
 
+    // Flujo del registro: verifica si ya existe, comprueba sesión y pago, arma y
+    // confirma la venta, valida el efectivo y la envía a Odoo.
     async Task<SaleRegistrationDto> RegisterAsync(Guid reference, SaleRequest request, CancellationToken ct)
     {
-        // A previous attempt (maybe uncertain, maybe before a restart) could
-        // already have created the order: Odoo is the source of truth.
+        // Un intento anterior (quizá incierto, quizá antes de un reinicio) pudo
+        // haber creado ya la orden: Odoo es la fuente de la verdad.
         var existing = await gateway.FindOrderByReferenceAsync(reference, ct);
         if (existing is not null)
             return Registered(existing, SaleRegistrationOutcome.AlreadyRegistered,
                 "La venta ya estaba registrada en Odoo; no se creó otra.");
 
+        // Debe haber una sesión de caja abierta.
         var session = await gateway.GetActiveSessionAsync(ct);
         if (session is null || !session.IsOpen)
             throw ValidationException.For("session",
                 "No hay una sesión POS abierta en Odoo. Abra una sesión antes de vender.");
 
+        // El método de pago debe existir en la sesión y ser efectivo.
         var paymentMethod = session.PaymentMethods.FirstOrDefault(m => m.Id == request.PaymentMethodId);
         if (paymentMethod is null)
             throw ValidationException.For("paymentMethodId",
@@ -69,6 +78,7 @@ public sealed class RegisterSaleInteractor(
             throw ValidationException.For("paymentMethodId",
                 "Solo se admite el pago en efectivo en esta versión del POS.");
 
+        // Se construye la venta con precios reales de Odoo y se confirma (RN-01, RN-05).
         var sale = await saleBuilder.BuildAsync(reference, request, ct);
         try
         {
@@ -79,6 +89,7 @@ public sealed class RegisterSaleInteractor(
             throw ValidationException.For("sale", ex.Message);
         }
 
+        // Se valida el efectivo recibido contra el total real calculado por el servidor.
         var totals = sale.CalculateTotals();
         CashTender cash;
         try
@@ -100,12 +111,13 @@ public sealed class RegisterSaleInteractor(
         }
         catch (ExternalServiceUnavailableException)
         {
+            // No se sabe si la orden llegó a Odoo: se consulta antes de responder.
             return await VerifyAfterCommunicationFailureAsync(reference, ct);
         }
     }
 
-    // The request may or may not have reached Odoo. Ask Odoo once; if it still
-    // cannot answer, report an uncertain result instead of success (RN-07).
+    // La solicitud pudo o no haber llegado a Odoo. Se consulta a Odoo una vez; si
+    // todavía no responde, se informa un resultado incierto en lugar de éxito (RN-07).
     async Task<SaleRegistrationDto> VerifyAfterCommunicationFailureAsync(Guid reference, CancellationToken ct)
     {
         try
@@ -117,7 +129,7 @@ public sealed class RegisterSaleInteractor(
         }
         catch (ExternalServiceUnavailableException)
         {
-            // Odoo still unreachable: fall through to the uncertain result.
+            // Odoo sigue sin responder: se continúa hacia el resultado incierto.
         }
 
         return new SaleRegistrationDto(
@@ -126,6 +138,7 @@ public sealed class RegisterSaleInteractor(
             null, null, null, null);
     }
 
+    // Convierte la orden confirmada por Odoo en la respuesta que ve el cajero.
     static SaleRegistrationDto Registered(RegisteredOrder order, SaleRegistrationOutcome outcome, string message) =>
         new(outcome, message, order.Id, order.Name, order.State, order.AmountTotal, order.AmountReturn);
 }

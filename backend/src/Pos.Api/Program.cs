@@ -8,10 +8,11 @@ using Pos.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Composition root: the only place that knows every layer.
+// Raíz de composición: el único lugar que conoce todas las capas.
 builder.Services.AddPosApplication();
 builder.Services.AddPosInfrastructure(builder.Configuration);
 
+// Autenticación con JWT: se valida emisor, audiencia y firma de cada token.
 var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>() ?? new JwtOptions();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
@@ -24,6 +25,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddAuthorization();
 
+// Límite de intentos de inicio de sesión: 10 por minuto por dirección IP.
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -32,9 +34,9 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });
 
-// The frontend runs on another computer, so the browser needs CORS.
-// Cors:AllowedOrigins lists the frontend URLs; "*" allows any origin
-// (acceptable here because authentication uses bearer tokens, not cookies).
+// El frontend corre en otra computadora, así que el navegador necesita CORS.
+// Cors:AllowedOrigins lista las URL del frontend; "*" permite cualquier origen
+// (aceptable aquí porque la autenticación usa tokens Bearer, no cookies).
 string[] origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 {
@@ -43,12 +45,14 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.AllowAnyHeader().AllowAnyMethod();
 }));
 
+// Manejo uniforme de errores (ProblemDetails) y documentación OpenAPI.
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemDetailsExceptionHandler>();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// Orden del pipeline HTTP: errores, CORS, límite de intentos, autenticación y autorización.
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
@@ -57,10 +61,11 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapOpenApi();
+// Endpoint de salud: lo usan los scripts y el frontend para saber si la API responde.
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapPosEndpoints();
 
 app.Run();
 
-// Exposed for WebApplicationFactory in tests.
+// Expuesto para WebApplicationFactory en las pruebas.
 public partial class Program;

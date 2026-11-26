@@ -1,3 +1,4 @@
+@* Detalle de una venta: datos, productos, totales y botón para imprimir el comprobante. *@
 @page "/sales/{Id:int}"
 @inject IPosApi Api
 @inject IJSRuntime JS
@@ -5,6 +6,7 @@
 <PageTitle>Detalle de venta</PageTitle>
 
 <AuthGuard>
+    @* Barra superior: volver al historial e imprimir (no se imprime). *@
     <div class="detail-actions no-print">
         <a class="back" href="sales"><Icon Name="back" /> Volver al historial</a>
         @if (sale is not null)
@@ -19,6 +21,7 @@
     }
     else if (sale is not null)
     {
+        @* El comprobante para impresora térmica solo es visible al imprimir; lo de abajo solo se ve en pantalla. *@
         <PrintableReceipt Sale="sale" />
         <section class="panel ticket no-print">
             <header class="ticket-head">
@@ -30,6 +33,7 @@
                 <span class="badge @Ui.StatusClass(sale.State)">@Ui.StatusLabel(sale.State)</span>
             </header>
 
+            @* Cliente, cajero y sesión de caja de la venta. *@
             <div class="meta-row">
                 <div><span class="muted small">Cliente</span><strong>@(sale.CustomerName ?? "Consumidor final")</strong>
                     @if (sale.CustomerIdentification is not null) { <span class="muted small">C.I. @sale.CustomerIdentification</span> }</div>
@@ -37,6 +41,7 @@
                 <div><span class="muted small">Sesión de caja</span><strong>@(sale.SessionName ?? "—")</strong></div>
             </div>
 
+            @* Productos vendidos con cantidad, precio, descuento y subtotales. *@
             <div class="table-wrap">
                 <table class="table">
                     <thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Desc.</th><th class="num">Sin IVA</th><th class="num">Con IVA</th></tr></thead>
@@ -56,6 +61,7 @@
                 </table>
             </div>
 
+            @* Totales, pagos recibidos y vuelto. *@
             <div class="totals">
                 <div><span>Subtotal</span><span>@Ui.Money(sale.AmountTotal - sale.AmountTax)</span></div>
                 <div><span>IVA</span><span>@Ui.Money(sale.AmountTax)</span></div>
@@ -74,13 +80,16 @@
 </AuthGuard>
 
 @code {
+    // Id de la venta, tomado de la dirección (/sales/{Id}).
     [Parameter] public int Id { get; set; }
-    // ?imprimir=1 opens the print dialog as soon as the sale is loaded (button "Imprimir" after charging).
+    // ?imprimir=1 abre el diálogo de impresión apenas se carga la venta (botón "Imprimir" tras cobrar).
     [SupplyParameterFromQuery(Name = "imprimir")] public int? AutoPrint { get; set; }
+    // Venta cargada, mensaje de error y si ya se abrió la impresión automática.
     SaleDetailDto? sale;
     string? error;
     bool printed;
 
+    // Si se pidió imprimir automáticamente, se hace una sola vez cuando la venta ya está en pantalla.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (AutoPrint == 1 && sale is not null && !printed)
@@ -90,6 +99,7 @@
         }
     }
 
+    // Abre el diálogo de impresión del navegador.
     async Task PrintAsync()
     {
         try
@@ -102,6 +112,7 @@
         }
     }
 
+    // Carga el detalle de la venta desde la API cada vez que cambia el id.
     protected override async Task OnParametersSetAsync()
     {
         var result = await Api.GetSaleAsync(Id);

@@ -8,8 +8,8 @@ using Pos.Infrastructure.Odoo;
 
 namespace Pos.UnitTests.Infrastructure;
 
-// Contract tests of the Odoo adapter: they check the JSON-2 requests it sends
-// and how it reads Odoo's answers, without a running Odoo.
+// Pruebas de contrato del adaptador de Odoo: comprueban las solicitudes JSON-2 que envía
+// y cómo lee las respuestas de Odoo, sin necesidad de un Odoo en ejecución.
 public class OdooPosGatewayTests
 {
     sealed class FakeOdoo(Func<string, JsonNode?, string> respond) : HttpMessageHandler

@@ -1,15 +1,18 @@
 namespace Pos.Domain.Sales;
 
-// Cash handed over by the customer and the change returned (RF-11, cash
-// payment). Value object: it can only exist with valid amounts.
+// Efectivo entregado por el cliente y el vuelto devuelto (RF-11, pago en
+// efectivo). Objeto de valor: solo puede existir con importes válidos.
 public sealed record CashTender
 {
-    // A counter sale never returns more than one $100 bill of change; a bigger
-    // amount is almost always a typing mistake (e.g. 500 instead of 5.00).
+    // Una venta de mostrador nunca devuelve más de un billete de $100 de vuelto; un
+    // monto mayor casi siempre es un error de digitación (p. ej. 500 en vez de 5.00).
     public const decimal MaxChange = 100m;
 
+    // Total que debe pagar el cliente.
     public decimal AmountDue { get; }
+    // Efectivo que entregó el cliente.
     public decimal AmountTendered { get; }
+    // Vuelto: lo entregado menos lo que se debe.
     public decimal Change => AmountTendered - AmountDue;
 
     CashTender(decimal due, decimal tendered)
@@ -18,7 +21,7 @@ public sealed record CashTender
         AmountTendered = tendered;
     }
 
-    // tendered null = the customer paid the exact amount.
+    // tendered null = el cliente pagó el monto exacto.
     public static CashTender Create(decimal amountDue, decimal? tendered)
     {
         if (amountDue < 0)

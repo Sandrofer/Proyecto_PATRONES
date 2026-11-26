@@ -5,6 +5,7 @@ using Pos.Domain.Sales;
 
 namespace Pos.UnitTests.Domain;
 
+// Pruebas del agregado Sale: reglas RN-01, RN-02 y RN-06, totales, IVA y redondeo.
 public class SaleTests
 {
     [Fact]
@@ -50,8 +51,8 @@ public class SaleTests
     public void Totals_add_the_excluded_tax_per_line()
     {
         var sale = new Sale(Guid.NewGuid());
-        sale.AddProduct(TestData.Coffee, 2);   // 5.00 + 0.75
-        sale.AddProduct(TestData.Sandwich, 1); // 4.00 + 0.60
+        sale.AddProduct(TestData.Coffee, 2);   // 5.00 + 0.75 (subtotal + IVA)
+        sale.AddProduct(TestData.Sandwich, 1); // 4.00 + 0.60 (subtotal + IVA)
 
         var totals = sale.CalculateTotals();
 
@@ -60,16 +61,16 @@ public class SaleTests
         Assert.Equal(10.35m, totals.AmountTotal);
     }
 
-    // Real case found against Odoo: per-line rounding gives 4.32, but a company
-    // configured with round_globally charges 4.31.
+    // Caso real encontrado contra Odoo: el redondeo por línea da 4.32, pero una compañía
+    // configurada con round_globally cobra 4.31.
     [Theory]
     [InlineData(TaxRoundingMode.PerLine, 0.57, 4.32)]
     [InlineData(TaxRoundingMode.Global, 0.56, 4.31)]
     public void Tax_rounding_follows_the_Odoo_company_setting(TaxRoundingMode mode, decimal tax, decimal total)
     {
         var sale = new Sale(Guid.NewGuid(), mode);
-        sale.AddProduct(TestData.Coffee with { UnitPrice = 1.50m }, 1); // tax 0.225
-        sale.AddProduct(TestData.Sandwich with { UnitPrice = 2.25m }, 1); // tax 0.3375
+        sale.AddProduct(TestData.Coffee with { UnitPrice = 1.50m }, 1); // IVA 0.225
+        sale.AddProduct(TestData.Sandwich with { UnitPrice = 2.25m }, 1); // IVA 0.3375
 
         var totals = sale.CalculateTotals();
 

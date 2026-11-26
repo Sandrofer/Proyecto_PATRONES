@@ -11,6 +11,7 @@ using Pos.Shared;
 
 namespace Pos.UnitTests.Application;
 
+// Pruebas del inicio de sesión: credenciales incorrectas, vacías y caracteres no permitidos.
 public class LoginTests
 {
     [Fact]
@@ -48,7 +49,7 @@ public class LoginTests
     }
 }
 
-// Contract tests of the Odoo cashier directory with a simulated Odoo.
+// Pruebas de contrato del directorio de cajeros de Odoo con un Odoo simulado.
 public class OdooOperatorDirectoryTests
 {
     sealed class FakeOdoo(Func<string, string> respond) : HttpMessageHandler

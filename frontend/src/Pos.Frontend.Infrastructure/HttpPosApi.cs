@@ -7,46 +7,57 @@ using Pos.Shared;
 
 namespace Pos.Frontend.Infrastructure;
 
-// Adapter from IPosApi to the .NET REST API. It is the only class of the
-// frontend that knows URLs, HTTP status codes and ProblemDetails.
+// Adaptador de IPosApi hacia la API REST .NET. Es la única clase del
+// frontend que conoce las URL, los códigos de estado HTTP y ProblemDetails.
 public sealed class HttpPosApi(HttpClient http, IAuthSession session, ConnectivityState? connectivity = null) : IPosApi
 {
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // Inicio de sesión: es la única llamada que no lleva token.
     public Task<ApiResult<LoginResponse>> LoginAsync(LoginRequest request) =>
         SendAsync<LoginResponse>(HttpMethod.Post, ApiRoutes.Login, request, authenticated: false);
 
+    // Búsqueda de productos con los filtros de nombre y de código.
     public Task<ApiResult<IReadOnlyList<ProductDto>>> SearchProductsAsync(string? name, string? code) =>
         SendAsync<IReadOnlyList<ProductDto>>(HttpMethod.Get,
             $"{ApiRoutes.Products}?name={Uri.EscapeDataString(name ?? "")}&code={Uri.EscapeDataString(code ?? "")}");
 
+    // Sesión de caja abierta.
     public Task<ApiResult<PosSessionDto>> GetActiveSessionAsync() =>
         SendAsync<PosSessionDto>(HttpMethod.Get, ApiRoutes.ActiveSession);
 
+    // Políticas de descuento (no necesita a Odoo).
     public Task<ApiResult<IReadOnlyList<DiscountPolicyDto>>> GetDiscountPoliciesAsync() =>
         SendAsync<IReadOnlyList<DiscountPolicyDto>>(HttpMethod.Get, ApiRoutes.DiscountPolicies, touchesOdoo: false);
 
-    // The status answer itself is applied by SystemStatusUseCase; here only a
-    // network failure (API down) is reported.
+    // La respuesta de estado la aplica SystemStatusUseCase; aquí solo se informa
+    // un fallo de red (API caída).
     public Task<ApiResult<SystemStatusDto>> GetSystemStatusAsync() =>
         SendAsync<SystemStatusDto>(HttpMethod.Get, ApiRoutes.SystemStatus, touchesOdoo: false);
 
+    // Cotización de la venta.
     public Task<ApiResult<SaleQuoteDto>> QuoteAsync(SaleRequest request) =>
         SendAsync<SaleQuoteDto>(HttpMethod.Post, ApiRoutes.SaleQuote, request);
 
+    // Registro de la venta: se envía la clave de idempotencia en una cabecera.
     public Task<ApiResult<SaleRegistrationDto>> RegisterSaleAsync(Guid idempotencyKey, SaleRequest request) =>
         SendAsync<SaleRegistrationDto>(HttpMethod.Post, ApiRoutes.Sales, request,
             headers: r => r.Headers.Add(ApiRoutes.IdempotencyHeader, idempotencyKey.ToString()));
 
+    // Historial de ventas.
     public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> GetSalesAsync() =>
         SendAsync<IReadOnlyList<SaleSummaryDto>>(HttpMethod.Get, ApiRoutes.Sales);
 
+    // Detalle de una venta.
     public Task<ApiResult<SaleDetailDto>> GetSaleAsync(int id) =>
         SendAsync<SaleDetailDto>(HttpMethod.Get, $"{ApiRoutes.Sales}/{id}");
 
+    // Búsqueda de un cliente por cédula.
     public Task<ApiResult<CustomerDto>> FindCustomerAsync(string identification) =>
         SendAsync<CustomerDto>(HttpMethod.Get, $"{ApiRoutes.Customers}/{Uri.EscapeDataString(identification)}");
 
+    // Envía la solicitud y además informa el resultado al estado de conexión, para que
+    // el POS sepa de inmediato si la API u Odoo dejaron de responder.
     async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string url, object? body = null,
         bool authenticated = true, Action<HttpRequestMessage>? headers = null, bool touchesOdoo = true)
     {
@@ -55,12 +66,14 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
         return result;
     }
 
+    // Arma y envía la solicitud HTTP y traduce la respuesta a un ApiResult.
     async Task<ApiResult<T>> SendCoreAsync<T>(HttpMethod method, string url, object? body,
         bool authenticated, Action<HttpRequestMessage>? headers)
     {
         using var request = new HttpRequestMessage(method, url.TrimStart('/'));
         if (body is not null)
             request.Content = JsonContent.Create(body, options: Json);
+        // El token de sesión viaja como Bearer en cada llamada autenticada.
         if (authenticated && session.AccessToken is { } token)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         headers?.Invoke(request);
@@ -72,6 +85,7 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            // Sin conexión o tiempo agotado: la solicitud pudo no llegar a la API.
             return ApiResult<T>.Fail("No se pudo conectar con el servidor del POS. Verifique la red y que la API esté en ejecución.");
         }
 
@@ -90,12 +104,14 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
                 }
             }
 
+            // 401 con sesión iniciada: el token venció, se cierra la sesión.
             if (response.StatusCode == HttpStatusCode.Unauthorized && authenticated)
             {
                 await session.SignOutAsync();
                 return ApiResult<T>.Fail("Su sesión expiró. Inicie sesión nuevamente.", statusCode: status);
             }
 
+            // Cualquier otro error: se lee el ProblemDetails de la API para mostrar su mensaje.
             var problem = await ReadProblemAsync(response);
             return ApiResult<T>.Fail(
                 problem?.Detail ?? problem?.Title ?? DefaultMessage(response.StatusCode),
@@ -104,6 +120,7 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
         }
     }
 
+    // Lee el cuerpo de error (ProblemDetails); si no es JSON válido, devuelve null.
     static async Task<Problem?> ReadProblemAsync(HttpResponseMessage response)
     {
         try
@@ -116,6 +133,7 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
         }
     }
 
+    // Mensaje por defecto cuando la API no devolvió uno.
     static string DefaultMessage(HttpStatusCode status) => status switch
     {
         HttpStatusCode.TooManyRequests => "Demasiados intentos. Espere un minuto.",
@@ -124,5 +142,6 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
         _ => $"La solicitud falló ({(int)status})."
     };
 
+    // Forma del error que devuelve la API (ProblemDetails).
     sealed record Problem(string? Title, string? Detail, int? Status, Dictionary<string, string[]>? Errors);
 }

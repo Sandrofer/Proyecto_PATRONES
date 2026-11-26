@@ -8,7 +8,7 @@ using Pos.Shared;
 
 namespace Pos.UnitTests.Application;
 
-// RNF-09: validation of inputs (special characters, lengths, decimals).
+// RNF-09: validación de entradas (caracteres especiales, longitudes, decimales).
 public class InputRulesTests
 {
     [Theory]

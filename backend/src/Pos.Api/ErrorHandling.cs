@@ -4,13 +4,14 @@ using Pos.Application;
 
 namespace Pos.Api;
 
-// Translates Application exceptions into consistent ProblemDetails responses
-// (RNF-08). Controllers/endpoints never build error responses by hand.
+// Traduce las excepciones de Application en respuestas ProblemDetails consistentes
+// (RNF-08). Los endpoints nunca arman respuestas de error a mano.
 public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService problemDetails, ILogger<ProblemDetailsExceptionHandler> logger)
     : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
+        // Cada tipo de excepción corresponde a un código HTTP y un título.
         var (status, title) = exception switch
         {
             ValidationException => (StatusCodes.Status400BadRequest, "Datos no válidos"),
@@ -24,9 +25,11 @@ public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService proble
             _ => (StatusCodes.Status500InternalServerError, "Error inesperado")
         };
 
+        // Solo los errores inesperados se registran en el log.
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError(exception, "Unhandled error");
 
+        // En los errores inesperados no se exponen detalles internos al cliente.
         var details = new ProblemDetails
         {
             Status = status,
@@ -35,6 +38,7 @@ public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService proble
                 ? "Ocurrió un error inesperado en el servidor."
                 : exception.Message
         };
+        // Los errores de validación incluyen el detalle por campo.
         if (exception is ValidationException validation)
             details.Extensions["errors"] = validation.Errors;
 

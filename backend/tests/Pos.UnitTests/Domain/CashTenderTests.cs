@@ -8,7 +8,7 @@ using Pos.Infrastructure.Idempotency;
 
 namespace Pos.UnitTests.Domain;
 
-// RF-11: cash received and change.
+// RF-11: efectivo recibido y vuelto.
 public class CashTenderTests
 {
     [Fact]
@@ -44,7 +44,7 @@ public class CashTenderTests
         var gateway = TestData.Gateway();
         var interactor = new RegisterSaleInteractor(gateway, TestData.Builder(gateway),
             new InMemoryIdempotencyStore(), Substitute.For<ICurrentOperator>());
-        var request = TestData.TwoProducts() with { AmountTendered = 5m };   // total 10.35
+        var request = TestData.TwoProducts() with { AmountTendered = 5m };   // total 10.35 (sin descuento)
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() => interactor.HandleAsync(Guid.NewGuid(), request, default));
 

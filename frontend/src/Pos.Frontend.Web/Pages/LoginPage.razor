@@ -1,15 +1,18 @@
+@* Pantalla de inicio de sesión: el cajero entra con su usuario de Odoo. *@
 @page "/login"
 @inject LoginUseCase Login
 @inject NavigationManager Nav
 
 <PageTitle>Iniciar sesión · POS</PageTitle>
 
+@* Panel decorativo con el nombre del negocio. *@
 <div class="login">
     <div class="login-art">
         <span class="brand-mark big"><Icon Name="coffee" Size="34" /></span>
         <h1>Cafetería UTA</h1>
         <p>Punto de venta conectado a Odoo 20. Cobre rápido: precios, impuestos, caja e inventario se registran en Odoo.</p>
     </div>
+    @* Formulario de inicio de sesión: usuario, contraseña y botón de ingreso. *@
     <form class="login-card" @onsubmit="SubmitAsync">
         <h2>Iniciar turno</h2>
         <p class="muted">Use su usuario de Odoo con permiso de Punto de venta.</p>
@@ -29,10 +32,12 @@
 </div>
 
 @code {
+    // Datos escritos por el cajero, mensaje de error y estado "verificando".
     string username = "", password = "";
     string? error;
     bool busy;
 
+    // Envía las credenciales; si son correctas, pasa a la pantalla de ventas.
     async Task SubmitAsync()
     {
         busy = true;

@@ -7,7 +7,7 @@ using Pos.Shared;
 
 namespace Pos.UnitTests.Domain;
 
-// RN-09: stock reported by Odoo.
+// RN-09: stock informado por Odoo.
 public class StockTests
 {
     static CatalogProduct WithStock(decimal? stock) =>
@@ -65,23 +65,23 @@ public class StockTests
     }
 }
 
-// RN-10: customer identified by a valid Ecuadorian cedula.
+// RN-10: cliente identificado con una cédula ecuatoriana válida.
 public class CustomerTests
 {
     [Theory]
     [InlineData("1710034065")]   // Pichincha
     [InlineData("0926687856")]   // Guayas
     [InlineData("1804567897")]   // Tungurahua
-    [InlineData("3004567891")]   // province 30 (abroad)
+    [InlineData("3004567891")]   // provincia 30 (exterior)
     public void Valid_cedulas_are_accepted(string cedula) => Assert.True(Cedula.IsValid(cedula));
 
     [Theory]
-    [InlineData("1710034066")]   // wrong check digit
-    [InlineData("171003406")]    // 9 digits
-    [InlineData("17100340651")]  // 11 digits
-    [InlineData("17100A4065")]   // letters
-    [InlineData("2510034065")]   // province 25 does not exist (check digit is right)
-    [InlineData("1760034064")]   // third digit 6, not a person (check digit is right)
+    [InlineData("1710034066")]   // dígito verificador incorrecto
+    [InlineData("171003406")]    // 9 dígitos
+    [InlineData("17100340651")]  // 11 dígitos
+    [InlineData("17100A4065")]   // contiene una letra
+    [InlineData("2510034065")]   // la provincia 25 no existe (el dígito verificador es correcto)
+    [InlineData("1760034064")]   // tercer dígito 6, no es persona natural (el dígito verificador es correcto)
     [InlineData("")]
     [InlineData(null)]
     public void Invalid_cedulas_are_rejected(string? cedula) => Assert.False(Cedula.IsValid(cedula));
@@ -119,7 +119,7 @@ public class CustomerTests
     }
 }
 
-// RN-11: products are sold by unit.
+// RN-11: los productos se venden por unidad (cantidades enteras).
 public class WholeQuantityTests
 {
     [Theory]

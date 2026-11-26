@@ -1,29 +1,37 @@
 namespace Pos.Domain.Discounts;
 
-// Strategy: every discount rule is an interchangeable policy. Adding a new
-// rule means adding a class, without touching Sale or the use cases (RF-07).
+// Strategy: cada regla de descuento es una política intercambiable. Agregar una
+// regla nueva significa agregar una clase, sin tocar Sale ni los casos de uso (RF-07).
 public interface IDiscountPolicy
 {
+    // Código único de la política (p. ej. "MANUAL").
     string Code { get; }
+    // Texto que se muestra al cajero.
     string Description { get; }
+    // Indica si el cajero debe escribir un porcentaje.
     bool RequiresPercent { get; }
+    // Porcentaje máximo que permite la política (null si no aplica).
     decimal? MaxPercent { get; }
-    // Conditions published to the browser so it can warn before calling the API.
-    // Default members: existing policies do not need to change (RF-07).
+    // Condiciones publicadas al navegador para que avise antes de llamar a la API.
+    // Miembros con implementación por defecto: las políticas existentes no necesitan cambiar (RF-07).
     decimal? MinimumAmount => null;
     bool RequiresIdentifiedCustomer => false;
+    // Evalúa si el descuento se aprueba o se rechaza con un motivo.
     DiscountDecision Evaluate(DiscountContext context);
 }
 
+// Datos con los que una política decide: monto antes de descuento, porcentaje pedido y si hay cliente identificado.
 public sealed record DiscountContext(decimal AmountBeforeDiscount, decimal? RequestedPercent,
     bool HasIdentifiedCustomer = false);
 
+// Resultado de evaluar una política: aprobado con un porcentaje, o rechazado con un motivo.
 public sealed record DiscountDecision(bool IsApproved, decimal Percent, string? RejectionReason)
 {
     public static DiscountDecision Approve(decimal percent) => new(true, percent, null);
     public static DiscountDecision Reject(string reason) => new(false, 0m, reason);
 }
 
+// Política "sin descuento": siempre aprueba 0 %.
 public sealed class NoDiscountPolicy : IDiscountPolicy
 {
     public const string PolicyCode = "NONE";
@@ -35,7 +43,7 @@ public sealed class NoDiscountPolicy : IDiscountPolicy
     public DiscountDecision Evaluate(DiscountContext context) => DiscountDecision.Approve(0m);
 }
 
-// The operator types a percentage, limited by the authorized maximum.
+// El operador escribe un porcentaje, limitado por el máximo autorizado.
 public sealed class ManualPercentageDiscountPolicy(decimal maxPercent) : IDiscountPolicy
 {
     public const string PolicyCode = "MANUAL";
@@ -44,6 +52,8 @@ public sealed class ManualPercentageDiscountPolicy(decimal maxPercent) : IDiscou
     public bool RequiresPercent => true;
     public decimal? MaxPercent => maxPercent;
 
+    // Rechaza si falta el porcentaje, si es cero o negativo, si tiene más de
+    // 2 decimales o si supera el máximo autorizado.
     public DiscountDecision Evaluate(DiscountContext context)
     {
         if (context.RequestedPercent is not { } percent)
@@ -60,7 +70,7 @@ public sealed class ManualPercentageDiscountPolicy(decimal maxPercent) : IDiscou
     }
 }
 
-// Fixed discount for students (the operator checks the student ID card).
+// Descuento fijo para estudiantes (el operador verifica el carné estudiantil).
 public sealed class StudentDiscountPolicy(decimal percent) : IDiscountPolicy
 {
     public const string PolicyCode = "STUDENT";
@@ -71,14 +81,14 @@ public sealed class StudentDiscountPolicy(decimal percent) : IDiscountPolicy
 
     public bool RequiresIdentifiedCustomer => true;
 
-    // The student must be identified with a cedula: never to "consumidor final".
+    // El estudiante debe estar identificado con su cédula: nunca como "consumidor final".
     public DiscountDecision Evaluate(DiscountContext context) =>
         context.HasIdentifiedCustomer
             ? DiscountDecision.Approve(percent)
             : DiscountDecision.Reject("El descuento de estudiante requiere identificar al cliente con su cédula.");
 }
 
-// Automatic discount when the purchase reaches a minimum amount.
+// Descuento automático cuando la compra alcanza un monto mínimo.
 public sealed class VolumeDiscountPolicy(decimal minimumAmount, decimal percent) : IDiscountPolicy
 {
     public const string PolicyCode = "VOLUME";

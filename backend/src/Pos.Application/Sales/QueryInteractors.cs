@@ -3,17 +3,19 @@ using Pos.Shared;
 
 namespace Pos.Application.Sales;
 
+// Puerto de entrada: caso de uso "cotizar una venta".
 public interface IQuoteSaleInputPort
 {
     Task<SaleQuoteDto> HandleAsync(SaleRequest request, CancellationToken ct);
 }
 
-// Calculates the authoritative totals (Odoo prices, taxes and authorized
-// discount) without registering anything.
+// Calcula los totales oficiales (precios de Odoo, impuestos y descuento
+// autorizado) sin registrar nada.
 public sealed class QuoteSaleInteractor(SaleBuilder saleBuilder) : IQuoteSaleInputPort
 {
     public async Task<SaleQuoteDto> HandleAsync(SaleRequest request, CancellationToken ct)
     {
+        // Se usa una referencia nueva porque la cotización no se registra.
         var sale = await saleBuilder.BuildAsync(Guid.NewGuid(), request, ct);
         var totals = sale.CalculateTotals();
 
@@ -28,24 +30,29 @@ public sealed class QuoteSaleInteractor(SaleBuilder saleBuilder) : IQuoteSaleInp
     }
 }
 
+// Puerto de entrada: caso de uso "consultar el historial de ventas".
 public interface IGetSalesHistoryInputPort
 {
     Task<IReadOnlyList<SaleSummaryDto>> HandleAsync(CancellationToken ct);
 }
 
+// Devuelve las últimas ventas registradas en Odoo.
 public sealed class GetSalesHistoryInteractor(IPosGateway gateway) : IGetSalesHistoryInputPort
 {
+    // Cantidad de ventas que muestra el historial.
     const int HistorySize = 50;
 
     public Task<IReadOnlyList<SaleSummaryDto>> HandleAsync(CancellationToken ct) =>
         gateway.GetRecentOrdersAsync(HistorySize, ct);
 }
 
+// Puerto de entrada: caso de uso "ver el detalle de una venta".
 public interface IGetSaleDetailInputPort
 {
     Task<SaleDetailDto> HandleAsync(int orderId, CancellationToken ct);
 }
 
+// Devuelve el detalle de una venta, o 404 si no existe en Odoo.
 public sealed class GetSaleDetailInteractor(IPosGateway gateway) : IGetSaleDetailInputPort
 {
     public async Task<SaleDetailDto> HandleAsync(int orderId, CancellationToken ct) =>

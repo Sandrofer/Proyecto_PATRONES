@@ -1,6 +1,6 @@
-# Odoo 20 Community + PostgreSQL for the POS project.
-# Usage (from this folder):  docker compose up -d
-# Passwords come from docker/.env (copy .env.example; .env is not committed).
+# Odoo 20 Community + PostgreSQL para el proyecto POS.
+# Uso (desde esta carpeta):  docker compose up -d
+# Las contraseñas vienen de docker/.env (copie .env.example; .env no se sube al repositorio).
 services:
   db:
     image: postgres:17
@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD in docker/.env}
     volumes:
       - pos-odoo-db:/var/lib/postgresql/data
-    # PostgreSQL is NOT published: only Odoo can reach it (the .NET API must not).
+    # PostgreSQL NO se publica al exterior: solo Odoo puede alcanzarlo (la API .NET no debe).
 
   odoo:
     image: odoo:20
