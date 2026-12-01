@@ -35,6 +35,36 @@ public class RegisterSaleInteractorTests
     }
 
     [Fact]
+    public async Task Even_quantity_with_total_over_200_is_blocked_in_Odoo_as_a_draft()
+    {
+        var gateway = TestData.Gateway();
+        gateway.SubmitBlockedOrderAsync(Arg.Any<OrderSubmission>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new RegisteredOrder(90, "/", "draft", 230m));
+        var request = new SaleRequest([new SaleLineRequest(TestData.Coffee.Id, 80)], null, null, TestData.Cash.Id);
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => Create(gateway).HandleAsync(Guid.NewGuid(), request, default));
+
+        Assert.Contains("es par", ex.Errors["sale"][0]);
+        await gateway.Received(1).SubmitBlockedOrderAsync(Arg.Any<OrderSubmission>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await gateway.DidNotReceiveWithAnyArgs().SubmitPaidOrderAsync(default!, default);
+    }
+
+    [Theory]
+    [InlineData(81)] // cantidad impar con total > 200: se permite
+    [InlineData(10)] // cantidad par con total <= 200: se permite
+    public async Task Only_both_rules_together_block_a_sale(int quantity)
+    {
+        var gateway = TestData.Gateway();
+        gateway.SubmitPaidOrderAsync(Arg.Any<OrderSubmission>(), Arg.Any<CancellationToken>()).Returns(Order);
+        var request = new SaleRequest([new SaleLineRequest(TestData.Coffee.Id, quantity)], null, null, TestData.Cash.Id);
+
+        var result = await Create(gateway).HandleAsync(Guid.NewGuid(), request, default);
+
+        Assert.Equal(SaleRegistrationOutcome.Registered, result.Outcome);
+        await gateway.DidNotReceiveWithAnyArgs().SubmitBlockedOrderAsync(default!, default!, default);
+    }
+
+    [Fact]
     public async Task P01_Rejects_a_sale_without_products_without_calling_Odoo()
     {
         var gateway = TestData.Gateway();

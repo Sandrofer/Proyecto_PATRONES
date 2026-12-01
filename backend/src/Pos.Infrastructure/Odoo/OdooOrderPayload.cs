@@ -10,10 +10,12 @@ namespace Pos.Infrastructure.Odoo;
 static class OdooOrderPayload
 {
     // partnerId null = consumidor final.
-    public static JsonObject Build(OrderSubmission submission, int? partnerId)
+    // blockedReason != null: la orden queda en borrador, sin pago, con ese motivo como nota.
+    public static JsonObject Build(OrderSubmission submission, int? partnerId, string? blockedReason = null)
     {
         var sale = submission.Sale;
         var totals = submission.Totals;
+        bool blocked = blockedReason is not null;
         var cash = submission.Cash ?? CashTender.Create(totals.AmountTotal, null);
         string now = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
@@ -41,18 +43,20 @@ static class OdooOrderPayload
             ["partner_id"] = partnerId,
             ["uuid"] = sale.Reference.ToString(),
             ["session_id"] = submission.Session.Id,
-            ["state"] = "paid",
+            ["state"] = blocked ? "draft" : "paid",
+            ["internal_note"] = blockedReason,
             ["date_order"] = now,
             ["amount_tax"] = totals.AmountTax,
             ["amount_total"] = totals.AmountTotal,
             // Convención de Odoo: el pago lleva el efectivo recibido y
             // amount_return (negativo) hace que Odoo agregue por sí mismo la línea del vuelto.
-            ["amount_paid"] = cash.AmountTendered,
-            ["amount_return"] = -cash.Change,
+            ["amount_paid"] = blocked ? 0m : cash.AmountTendered,
+            ["amount_return"] = blocked ? 0m : -cash.Change,
             // El cajero (usuario de Odoo) que hizo la venta.
             ["user_id"] = submission.OperatorUserId is int uid ? uid : null,
             ["lines"] = lines,
-            ["payment_ids"] = new JsonArray(Create(new JsonObject
+            // Una orden bloqueada no lleva pago.
+            ["payment_ids"] = blocked ? new JsonArray() : new JsonArray(Create(new JsonObject
             {
                 ["amount"] = cash.AmountTendered,
                 ["payment_method_id"] = submission.PaymentMethod.Id,

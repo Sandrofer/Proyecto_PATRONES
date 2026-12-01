@@ -46,6 +46,19 @@ public sealed class OdooSaleRegistry(OdooJson2Client odoo, OdooCustomerGateway c
         return stored;
     }
 
+    // Crea la orden en Odoo como borrador sin pago (bloqueada) y devuelve lo que Odoo guardó.
+    public async Task<RegisteredOrder> SubmitBlockedOrderAsync(OrderSubmission submission, string reason, CancellationToken ct)
+    {
+        var sale = submission.Sale;
+        int? partnerId = sale.Customer is null ? null
+            : await customers.FindOrCreateAsync(sale.Customer.Identification.Value, sale.Customer.Name, ct);
+        var order = OdooOrderPayload.Build(submission, partnerId, reason);
+
+        await odoo.CallAsync("pos.order", "sync_from_ui", new { orders = new JsonArray(order) }, ct);
+        return await FindAnyOrderAsync(sale.Reference, ct)
+            ?? throw new ExternalServiceRejectedException("Odoo respondió, pero la orden bloqueada no aparece registrada.");
+    }
+
     // Busca una orden por uuid sin importar su estado (se usa para verificar lo que Odoo guardó).
     async Task<RegisteredOrder?> FindAnyOrderAsync(Guid reference, CancellationToken ct)
     {
