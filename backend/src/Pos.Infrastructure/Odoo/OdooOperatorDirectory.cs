@@ -21,6 +21,13 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo) : IOperatorDirec
     {
         // Paso 1: Odoo valida usuario y contraseña (null = credenciales incorrectas).
         int? uid = await odoo.AuthenticateAsync(username, password, ct);
+
+        // Odoo (módulo pos_login_lock) cuenta el intento y dice si el usuario está bloqueado.
+        // Un usuario bloqueado no entra ni siquiera con la contraseña correcta.
+        var blocked = await odoo.CallAsync("res.users", "pos_login_attempt",
+            new { login = username, success = uid is not null }, ct);
+        if (blocked?.GetValue<bool>() == true)
+            throw new OperatorBlockedException();
         if (uid is null)
             return null;
 

@@ -80,10 +80,23 @@ public class OdooOperatorDirectoryTests
     [Fact]
     public async Task Odoo_access_denied_means_wrong_credentials()
     {
-        var odoo = new FakeOdoo(_ => AuthDenied);
+        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? AuthDenied : "false");
 
         Assert.Null(await Directory(odoo).ValidateCredentialsAsync("cajero1", "mal", default));
-        Assert.Single(odoo.Paths);
+        // Solo se autentica y se registra el intento: no se consultan grupos.
+        Assert.Equal(2, odoo.Paths.Count);
+        Assert.EndsWith("pos_login_attempt", odoo.Paths[1]);
+    }
+
+    [Theory]
+    [InlineData(AuthOk)]     // contraseña correcta
+    [InlineData(AuthDenied)] // contraseña incorrecta
+    public async Task A_blocked_user_cannot_log_in(string authResponse)
+    {
+        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? authResponse : "true");
+
+        await Assert.ThrowsAsync<OperatorBlockedException>(() =>
+            Directory(odoo).ValidateCredentialsAsync("cajero1", "x", default));
     }
 
     [Fact]
@@ -105,6 +118,7 @@ public class OdooOperatorDirectoryTests
         int groupChecks = 0;
         var odoo = new FakeOdoo(path =>
             path.Contains("authenticate") ? AuthOk :
+            path.Contains("pos_login_attempt") ? "false" :
             path.Contains("has_group") ? (++groupChecks == 1 || groupChecks == extraGroupCheck ? "true" : "false") :
             """[{"id":8,"name":"Cajero 1","login":"cajero1"}]""");
 

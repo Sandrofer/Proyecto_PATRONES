@@ -21,6 +21,10 @@ public sealed class AuthenticationFailedException() : Exception("Usuario o contr
 public sealed class OperatorNotAuthorizedException()
     : Exception("Su usuario de Odoo no tiene permiso de Punto de venta. Pida al administrador que se lo asigne.");
 
+// Usuario bloqueado por intentos fallidos; solo un administrador lo desbloquea en Odoo (403).
+public sealed class OperatorBlockedException()
+    : Exception("Usuario bloqueado por intentos fallidos. Contacte al administrador.");
+
 // Otra solicitud con la misma Idempotency-Key sigue ejecutándose (409).
 public sealed class OperationInProgressException()
     : Exception("Esta venta ya se está procesando. Espere unos segundos y consulte el resultado.");

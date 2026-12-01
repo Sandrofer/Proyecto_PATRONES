@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Solo para el usuario de integración de la API. -->
+    <record id="group_pos_login_lock" model="res.groups">
+        <field name="name">Control de login del POS</field>
+    </record>
+</odoo>

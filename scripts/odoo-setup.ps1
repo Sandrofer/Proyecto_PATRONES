@@ -37,6 +37,13 @@ if ($exists -ne '1') {
     if ($LASTEXITCODE -ne 0) { throw "No se pudo crear la base de Odoo." }
 }
 
+# Módulo propio que bloquea el login del POS tras 3 intentos fallidos (si ya está instalado no cambia nada).
+Write-Host "Instalando el módulo pos_login_lock..."
+docker exec pos-odoo-web bash -c "odoo $dbArgs -d pos -i pos_login_lock --stop-after-init --no-http --log-level=warn"
+if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar el módulo pos_login_lock." }
+# Se reinicia Odoo para que el servidor en ejecución cargue el módulo.
+docker restart pos-odoo-web | Out-Null
+
 # Se copia y ejecuta el script de configuración dentro de Odoo; devuelve un JSON con los ids creados.
 Write-Host "Configurando productos, impuestos, POS, sesión y usuario de integración..."
 docker cp (Join-Path $docker 'setup\setup_pos.py') pos-odoo-web:/tmp/setup_pos.py | Out-Null
