@@ -87,12 +87,12 @@ public sealed class RegisterSaleInteractor(
         // Se valida el efectivo recibido contra el total real calculado por el servidor.
         var totals = sale.CalculateTotals();
 
-        // Regla de negocio: una venta con cantidad PAR de productos y total mayor a $ 200 queda BLOQUEADA.
+        // Regla de negocio: una venta con número PAR de productos distintos (líneas) y total mayor a $ 200 queda BLOQUEADA.
         // Se guarda en Odoo como borrador sin pago; un administrador la desbloquea allí (botón "Payment").
-        decimal units = totals.Lines.Sum(l => l.Quantity);
-        if (units % 2 == 0 && totals.AmountTotal > 200m)
+        int products = totals.Lines.Count;
+        if (products % 2 == 0 && totals.AmountTotal > 200m)
         {
-            string reason = $"Venta bloqueada: la cantidad de productos ({units:0}) es par y el total ($ {totals.AmountTotal:N2}) supera $ 200.";
+            string reason = $"Venta bloqueada: el número de productos ({products}) es par y el total ($ {totals.AmountTotal:N2}) supera $ 200.";
             var blocked = await registry.SubmitBlockedOrderAsync(
                 new OrderSubmission(sale, totals, session, paymentMethod, currentOperator.Name, currentOperator.OdooUserId),
                 reason, ct);

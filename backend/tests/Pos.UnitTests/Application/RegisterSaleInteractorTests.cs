@@ -35,12 +35,14 @@ public class RegisterSaleInteractorTests
     }
 
     [Fact]
-    public async Task Even_quantity_with_total_over_200_is_blocked_in_Odoo_as_a_draft()
+    public async Task Even_number_of_products_with_total_over_200_is_blocked_in_Odoo_as_a_draft()
     {
         var gateway = TestData.Gateway();
         gateway.SubmitBlockedOrderAsync(Arg.Any<OrderSubmission>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new RegisteredOrder(90, "/", "draft", 230m));
-        var request = new SaleRequest([new SaleLineRequest(TestData.Coffee.Id, 80)], null, null, TestData.Cash.Id);
+        // 2 productos distintos (par) con total 281.75 (> 200).
+        var request = new SaleRequest([new SaleLineRequest(TestData.Coffee.Id, 50), new SaleLineRequest(TestData.Sandwich.Id, 30)],
+            null, null, TestData.Cash.Id);
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() => Create(gateway).HandleAsync(Guid.NewGuid(), request, default));
 
@@ -49,16 +51,27 @@ public class RegisterSaleInteractorTests
         await gateway.DidNotReceiveWithAnyArgs().SubmitPaidOrderAsync(default!, default);
     }
 
-    [Theory]
-    [InlineData(81)] // cantidad impar con total > 200: se permite
-    [InlineData(10)] // cantidad par con total <= 200: se permite
-    public async Task Only_both_rules_together_block_a_sale(int quantity)
+    [Fact]
+    public async Task One_product_with_total_over_200_is_not_blocked_even_with_an_even_quantity()
     {
         var gateway = TestData.Gateway();
         gateway.SubmitPaidOrderAsync(Arg.Any<OrderSubmission>(), Arg.Any<CancellationToken>()).Returns(Order);
-        var request = new SaleRequest([new SaleLineRequest(TestData.Coffee.Id, quantity)], null, null, TestData.Cash.Id);
+        // 1 producto (impar), 100 unidades (par), total 287.50: no se bloquea.
+        var request = new SaleRequest([new SaleLineRequest(TestData.Coffee.Id, 100)], null, null, TestData.Cash.Id);
 
         var result = await Create(gateway).HandleAsync(Guid.NewGuid(), request, default);
+
+        Assert.Equal(SaleRegistrationOutcome.Registered, result.Outcome);
+        await gateway.DidNotReceiveWithAnyArgs().SubmitBlockedOrderAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Two_products_with_total_up_to_200_are_not_blocked()
+    {
+        var gateway = TestData.Gateway();
+        gateway.SubmitPaidOrderAsync(Arg.Any<OrderSubmission>(), Arg.Any<CancellationToken>()).Returns(Order);
+
+        var result = await Create(gateway).HandleAsync(Guid.NewGuid(), TestData.TwoProducts(), default);
 
         Assert.Equal(SaleRegistrationOutcome.Registered, result.Outcome);
         await gateway.DidNotReceiveWithAnyArgs().SubmitBlockedOrderAsync(default!, default!, default);
