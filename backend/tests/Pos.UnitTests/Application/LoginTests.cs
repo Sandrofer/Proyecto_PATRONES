@@ -77,26 +77,58 @@ public class OdooOperatorDirectoryTests
     const string AuthOk = """{"jsonrpc":"2.0","result":{"uid":8}}""";
     const string AuthDenied = """{"jsonrpc":"2.0","error":{"code":0,"data":{"name":"odoo.exceptions.AccessDenied"}}}""";
 
+    const string ActiveUser = """[{"id":9,"active":true}]""";
+    const string ArchivedUser = """[{"id":9,"active":false}]""";
+
     [Fact]
     public async Task Odoo_access_denied_means_wrong_credentials()
     {
-        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? AuthDenied : "false");
+        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? AuthDenied : ActiveUser);
 
-        Assert.Null(await Directory(odoo).ValidateCredentialsAsync("cajero1", "mal", default));
-        // Solo se autentica y se registra el intento: no se consultan grupos.
+        Assert.Null(await Directory(odoo).ValidateCredentialsAsync("cajero_a", "mal", default));
+        // Solo se autentica y se busca al usuario para contar el fallo: no se consultan grupos ni se archiva.
         Assert.Equal(2, odoo.Paths.Count);
-        Assert.EndsWith("pos_login_attempt", odoo.Paths[1]);
+        Assert.EndsWith("search_read", odoo.Paths[1]);
     }
 
     [Theory]
     [InlineData(AuthOk)]     // contraseña correcta
     [InlineData(AuthDenied)] // contraseña incorrecta
-    public async Task A_blocked_user_cannot_log_in(string authResponse)
+    public async Task An_archived_user_cannot_log_in(string authResponse)
     {
-        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? authResponse : "true");
+        // Odoo no autentica a un archivado, pero aunque lo hiciera el resultado debe ser "bloqueado".
+        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? AuthDenied : ArchivedUser);
 
         await Assert.ThrowsAsync<OperatorBlockedException>(() =>
-            Directory(odoo).ValidateCredentialsAsync("cajero1", "x", default));
+            Directory(odoo).ValidateCredentialsAsync("cajero_b", "x", default));
+    }
+
+    [Fact]
+    public async Task Third_wrong_password_archives_the_user()
+    {
+        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? AuthDenied
+            : path.Contains("has_group") ? "false" : path.Contains("write") ? "true" : ActiveUser);
+        var directory = Directory(odoo);
+
+        Assert.Null(await directory.ValidateCredentialsAsync("cajero_c", "mal", default));
+        Assert.Null(await directory.ValidateCredentialsAsync("cajero_c", "mal", default));
+        Assert.DoesNotContain(odoo.Paths, p => p.EndsWith("/write"));
+
+        await Assert.ThrowsAsync<OperatorBlockedException>(() =>
+            directory.ValidateCredentialsAsync("cajero_c", "mal", default));
+        Assert.EndsWith("/write", odoo.Paths[^1]);
+    }
+
+    [Fact]
+    public async Task Administrators_are_never_archived()
+    {
+        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? AuthDenied
+            : path.Contains("has_group") ? "true" : ActiveUser);
+        var directory = Directory(odoo);
+
+        for (int i = 0; i < 4; i++)
+            Assert.Null(await directory.ValidateCredentialsAsync("admin_d", "mal", default));
+        Assert.DoesNotContain(odoo.Paths, p => p.EndsWith("/write"));
     }
 
     [Fact]
@@ -118,7 +150,6 @@ public class OdooOperatorDirectoryTests
         int groupChecks = 0;
         var odoo = new FakeOdoo(path =>
             path.Contains("authenticate") ? AuthOk :
-            path.Contains("pos_login_attempt") ? "false" :
             path.Contains("has_group") ? (++groupChecks == 1 || groupChecks == extraGroupCheck ? "true" : "false") :
             """[{"id":8,"name":"Cajero 1","login":"cajero1"}]""");
 

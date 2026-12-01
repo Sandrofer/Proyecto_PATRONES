@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import uuid
 from datetime import datetime, timedelta
 
 from PIL import Image, ImageDraw
@@ -51,6 +52,17 @@ products_data = [
     ('SAN-01', 'Sánduche de pollo', 3.75, True, '#c0392b', 'SP'),
     ('CRO-01', 'Croissant', 1.80, True, '#d4a017', 'CR'),
     ('RET-01', 'Producto retirado', 9.99, False, '#7f8c8d', 'X'),
+    # 10 productos adicionales de la cafetería.
+    ('CAF-02', 'Café con leche', 1.75, True, '#8d6e63', 'CL'),
+    ('CAF-03', 'Capuchino', 2.25, True, '#a1887f', 'CP'),
+    ('TE-01', 'Té helado', 1.60, True, '#27ae60', 'TH'),
+    ('JUG-02', 'Jugo de mora', 2.00, True, '#8e44ad', 'JM'),
+    ('SAN-02', 'Sánduche de jamón y queso', 3.25, True, '#e74c3c', 'SJ'),
+    ('PAN-01', 'Pan de yuca', 0.90, True, '#f1c40f', 'PY'),
+    ('PAS-01', 'Empanada de queso', 1.25, True, '#d35400', 'EQ'),
+    ('POS-01', 'Brownie de chocolate', 2.10, True, '#5d4037', 'BR'),
+    ('BEB-01', 'Agua mineral', 1.00, True, '#3498db', 'AG'),
+    ('ENS-01', 'Ensalada de frutas', 2.80, True, '#e91e63', 'EF'),
 ]
 products = {}
 for code, name, price, in_pos, color, label in products_data:
@@ -66,6 +78,32 @@ for code, name, price, in_pos, color, label in products_data:
         'image_1920': product_image(color, label),
     })
     products[code] = template.product_variant_id
+
+# Clientes de ejemplo: la API los busca por cédula (campo vat). Los 9 primeros dígitos son
+# inventados y el décimo se calcula con el módulo 10, así que todas son cédulas válidas.
+def cedula_valida(base9):
+    total = 0
+    for i, ch in enumerate(base9):
+        d = int(ch) * (2 if i % 2 == 0 else 1)
+        total += d - 9 if d > 9 else d
+    return base9 + str((10 - total % 10) % 10)
+
+
+customers_data = [
+    ('170123456', 'María Fernanda Salazar'),
+    ('180234567', 'Juan Carlos Pérez'),
+    ('010345678', 'Ana Lucía Torres'),
+    ('090456789', 'Luis Alberto Mendoza'),
+    ('170567890', 'Carla Estefanía Vega'),
+    ('180678901', 'Diego Sebastián Ruiz'),
+    ('110789012', 'Paola Andrea Castro'),
+    ('230890123', 'Andrés Felipe Morales'),
+    ('060901234', 'Gabriela Alexandra Núñez'),
+    ('171012345', 'Santiago Javier Paredes'),
+]
+for base, name in customers_data:
+    find_or_create('res.partner', [('vat', '=', cedula_valida(base))],
+                   {'name': name, 'vat': cedula_valida(base)})
 
 # El producto interno "Service Fee" de Odoo no lo vende el cajero.
 env['product.product'].search([('default_code', '=', 'FEE')]).product_tmpl_id.write({'available_in_pos': False})
@@ -100,9 +138,10 @@ if not user:
     })
 # Creación de contactos: la API registra en Odoo a los clientes (identificados por cédula).
 partner_manager_group = env.ref('base.group_partner_manager')
-login_lock_group = env.ref('pos_login_lock.group_pos_login_lock')
+# Permiso de gestionar usuarios: la API archiva al cajero tras 3 contraseñas incorrectas.
+user_admin_group = env.ref('base.group_erp_manager')
 user.write({groups_field: [(4, pos_user_group.id), (4, stock_user_group.id), (4, partner_manager_group.id),
-                           (4, login_lock_group.id)]})
+                           (4, user_admin_group.id)]})
 
 # 6. Abre una sesión del POS si no hay ninguna.
 session = env['pos.session'].search([('config_id', '=', config.id), ('state', '!=', 'closed')], limit=1)
@@ -110,6 +149,55 @@ if not session:
     session = env['pos.session'].create({'config_id': config.id, 'user_id': user.id})
 if session.state == 'opening_control':
     session.set_opening_control(0, 'Apertura automática (setup)')
+
+# 6b. Diez ventas de ejemplo (pagadas en efectivo) en la sesión abierta, con el mismo formato
+#     que envía la API (pos.order.sync_from_ui). El uuid es fijo, así que no se duplican al repetir el setup.
+sample_orders = [
+    (None, [('CAF-01', 2), ('CRO-01', 1)]),
+    (0, [('JUG-01', 1), ('SAN-01', 1)]),
+    (1, [('CAF-02', 1), ('PAN-01', 3)]),
+    (None, [('CAF-03', 2)]),
+    (2, [('SAN-02', 2), ('BEB-01', 2)]),
+    (3, [('POS-01', 1), ('CAF-01', 1)]),
+    (None, [('ENS-01', 1), ('TE-01', 1)]),
+    (4, [('PAS-01', 4)]),
+    (5, [('JUG-02', 2), ('CRO-01', 2)]),
+    (None, [('SAN-01', 3), ('BEB-01', 3)]),
+]
+now_utc = datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')
+for n, (customer_index, items) in enumerate(sample_orders, start=1):
+    order_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, f'pos-sample-order-{n}'))
+    if env['pos.order'].search([('uuid', '=', order_uuid)], limit=1):
+        continue
+    partner = None
+    if customer_index is not None:
+        partner = env['res.partner'].search([('vat', '=', cedula_valida(customers_data[customer_index][0]))], limit=1)
+    lines, base_total = [], 0.0
+    for code, qty in items:
+        product = products[code]
+        # Los importes los calcula el motor de impuestos de Odoo (redondea distinto que Python).
+        amounts = tax.compute_all(product.list_price, currency=company.currency_id, quantity=qty)
+        subtotal = amounts['total_excluded']
+        subtotal_incl = amounts['total_included']
+        base_total += subtotal
+        lines.append([0, 0, {
+            'product_id': product.id, 'full_product_name': product.name, 'qty': qty,
+            'price_unit': product.list_price, 'discount': 0,
+            'price_subtotal': subtotal, 'price_subtotal_incl': subtotal_incl,
+            'tax_ids': [[6, 0, [tax.id]]],
+        }])
+    # Odoo calcula el impuesto de la orden sobre el subtotal global (no línea por línea).
+    order_amounts = tax.compute_all(base_total, currency=company.currency_id, quantity=1)
+    total = order_amounts['total_included']
+    order_tax = total - order_amounts['total_excluded']
+    env['pos.order'].sync_from_ui([{
+        'uuid': order_uuid, 'session_id': session.id, 'state': 'paid', 'date_order': now_utc,
+        'partner_id': partner.id if partner else False, 'user_id': user.id,
+        'amount_tax': round(order_tax, 2), 'amount_total': total, 'amount_paid': total, 'amount_return': 0,
+        'lines': lines,
+        'payment_ids': [[0, 0, {'amount': total, 'payment_method_id': cash_method.id,
+                                'payment_date': now_utc, 'name': 'Operador: setup'}]],
+    }])
 
 # 7. API key (el alcance 'rpc' lo exige JSON-2 en Odoo 20). Se genera una nueva en cada ejecución; las anteriores se revocan.
 env['res.users.apikeys'].sudo().search([('user_id', '=', user.id), ('name', '=', 'pos-dotnet-api')]).unlink()

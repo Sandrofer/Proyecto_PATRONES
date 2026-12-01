@@ -28,7 +28,6 @@ services:
     volumes:
       - pos-odoo-data:/var/lib/odoo
       - ./setup:/mnt/setup:ro
-      - ./addons:/mnt/extra-addons:ro
 
 volumes:
   pos-odoo-db:

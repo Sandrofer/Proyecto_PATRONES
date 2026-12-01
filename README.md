@@ -49,10 +49,10 @@ permiso **Usuario**. Para quitar el acceso basta con archivar el usuario o quita
 La API valida la contraseña con Odoo, comprueba el grupo `point_of_sale.group_pos_user`
 (sin él responde 403) y registra cada venta a nombre del cajero (`user_id` del pedido).
 
-**Bloqueo por intentos fallidos.** Con 3 contraseñas incorrectas seguidas el usuario queda bloqueado
-en el POS (módulo `docker/addons/pos_login_lock`, que instala `scripts/odoo-setup.ps1`). Un
-administrador lo desbloquea en Odoo: ficha del usuario → **Desbloquear POS**. Los administradores y
-`pos_integration` no se bloquean. No cierra las sesiones ya abiertas ni afecta el login web de Odoo.
+**Bloqueo por intentos fallidos.** Con 3 contraseñas incorrectas seguidas la API archiva al usuario en
+Odoo y ya no puede iniciar sesión. Para desbloquearlo, un administrador entra a Ajustes → Usuarios, quita
+el filtro de activos (filtro **Archivados**), abre al usuario y lo desarchiva. Los administradores no se
+bloquean; el contador está en memoria y se reinicia al reiniciar la API o al iniciar sesión bien.
 
 `odoo-setup.ps1` crea (sin duplicar si se repite): impuesto **IVA 15 %**, 4 productos vendibles
 (+1 retirado para la prueba P04) con stock, método de pago **Efectivo**, el punto de venta

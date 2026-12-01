@@ -86,6 +86,13 @@ public sealed class RegisterSaleInteractor(
 
         // Se valida el efectivo recibido contra el total real calculado por el servidor.
         var totals = sale.CalculateTotals();
+
+        // Regla de negocio: no se permite una venta con cantidad PAR de productos y total mayor a $ 200.
+        decimal units = totals.Lines.Sum(l => l.Quantity);
+        if (units % 2 == 0 && totals.AmountTotal > 200m)
+            throw ValidationException.For("sale",
+                $"Venta no permitida: la cantidad de productos ({units:0}) es par y el total ($ {totals.AmountTotal:N2}) supera $ 200.");
+
         CashTender cash;
         try
         {
