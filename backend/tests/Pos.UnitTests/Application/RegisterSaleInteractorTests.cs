@@ -14,8 +14,8 @@ public class RegisterSaleInteractorTests
     readonly IIdempotencyStore _store = new InMemoryIdempotencyStore();
     readonly ICurrentOperator _operator = Substitute.For<ICurrentOperator>();
 
-    RegisterSaleInteractor Create(IPosGateway gateway) =>
-        new(gateway, TestData.Builder(gateway), _store, _operator);
+    RegisterSaleInteractor Create(IFakeOdoo gateway) =>
+        new(gateway, gateway, TestData.Builder(gateway), _store, _operator);
 
     static readonly RegisteredOrder Order = new(77, "Shop/0001", "paid", 10.35m);
 

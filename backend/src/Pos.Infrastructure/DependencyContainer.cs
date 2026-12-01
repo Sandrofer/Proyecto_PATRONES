@@ -48,7 +48,14 @@ public static class DependencyContainer
         // Sin cookies: el inicio de sesión de un cajero no debe dejar una sesión de Odoo
         // que se mezcle con las llamadas hechas con la API key.
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseCookies = false });
-        services.AddScoped<IPosGateway, OdooPosGateway>();
+        // Un adaptador de Odoo por responsabilidad, cada uno tras su propio puerto.
+        services.AddScoped<ICatalogGateway, OdooCatalogGateway>();
+        services.AddScoped<IPosSessionGateway, OdooPosSessionGateway>();
+        services.AddScoped<ISaleRegistry, OdooSaleRegistry>();
+        services.AddScoped<ISalesHistoryGateway, OdooSalesHistoryGateway>();
+        services.AddScoped<OdooCustomerGateway>();
+        services.AddScoped<ICustomerGateway>(sp => sp.GetRequiredService<OdooCustomerGateway>());
+        services.AddScoped<OdooCompanyReader>();
         services.AddSingleton<IIdempotencyStore, InMemoryIdempotencyStore>();
 
         // Estrategias de descuento. Registrar una nueva IDiscountPolicy es el único

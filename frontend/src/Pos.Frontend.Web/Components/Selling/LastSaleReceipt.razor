@@ -1,0 +1,17 @@
+@* Resumen de la última venta registrada, con accesos al detalle y a la impresión. *@
+@if (Registration is { OrderId: not null })
+{
+    <div class="receipt">
+        <Icon Name="receipt" Size="22" />
+        <div>
+            <strong>@Registration.OrderName</strong>
+            <span class="muted small">@Ui.StatusLabel(Registration.State) · @Ui.Money(Registration.AmountTotal)@(Registration.Change is > 0 ? $" · vuelto {Ui.Money(Registration.Change.Value)}" : "")</span>
+        </div>
+        <a class="btn small" href="sales/@Registration.OrderId">Ver detalle</a>
+        <a class="btn small primary" href="sales/@(Registration.OrderId)?imprimir=1"><Icon Name="receipt" /> Imprimir</a>
+    </div>
+}
+
+@code {
+    [Parameter] public SaleRegistrationDto? Registration { get; set; }
+}

@@ -1,0 +1,84 @@
+@* Cliente: consumidor final, o identificado con cédula y nombre. *@
+@inject CustomerLookupUseCase CustomerLookup
+
+<fieldset class="customer">
+    <legend><Icon Name="user" Size="15" /> Cliente</legend>
+    <div class="segmented">
+        <button type="button" class="@(Draft.CustomerRequired ? "" : "on")" disabled="@Locked" @onclick="() => SetModeAsync(false)">Consumidor final</button>
+        <button type="button" class="@(Draft.CustomerRequired ? "on" : "")" disabled="@Locked" @onclick="() => SetModeAsync(true)">Con cédula</button>
+    </div>
+    @if (Draft.CustomerRequired)
+    {
+        <div class="form-grid tight">
+            <label class="field">
+                <span>Cédula</span>
+                <input value="@Draft.CustomerIdentification" inputmode="numeric" data-filter="digits" maxlength="10" placeholder="1710034065"
+                       disabled="@Locked" class="@CedulaClass" @oninput="ChangeCedulaAsync" />
+            </label>
+            <label class="field">
+                <span>Nombre</span>
+                <input value="@Draft.CustomerName" data-filter="name" placeholder="Nombre y apellido" maxlength="@InputRules.MaxNameLength" disabled="@Locked"
+                       @oninput="ChangeNameAsync" />
+            </label>
+        </div>
+        @if (hint is not null)
+        {
+            <p class="hint ok"><Icon Name="check" Size="14" /> @hint</p>
+        }
+        <Alert Message="@CustomerRules.Validate(Draft)" Kind="warn" />
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public SaleDraft Draft { get; set; } = default!;
+    [Parameter] public bool Locked { get; set; }
+    // Cambió algún dato del cliente.
+    [Parameter] public EventCallback OnChanged { get; set; }
+    // Se eligió entre consumidor final y cliente con cédula.
+    [Parameter] public EventCallback OnModeChanged { get; set; }
+
+    // Resultado de buscar la cédula en Odoo.
+    string? hint;
+
+    // Clase de color del campo cédula: verde si es válida, roja si no, sin clase si está vacía.
+    string CedulaClass => string.IsNullOrEmpty(Draft.CustomerIdentification) ? ""
+        : Pos.Frontend.Domain.Cedula.IsValid(Draft.CustomerIdentification.Trim()) ? "valid" : "invalid";
+
+    // Al volver a consumidor final se borran los datos del cliente.
+    async Task SetModeAsync(bool identified)
+    {
+        Draft.CustomerRequired = identified;
+        hint = null;
+        if (!identified)
+        {
+            Draft.CustomerIdentification = "";
+            Draft.CustomerName = "";
+        }
+        await OnModeChanged.InvokeAsync();
+        await OnChanged.InvokeAsync();
+    }
+
+    Task ChangeNameAsync(ChangeEventArgs e)
+    {
+        Draft.CustomerName = e.Value?.ToString() ?? "";
+        return OnChanged.InvokeAsync();
+    }
+
+    // Se ejecuta con cada tecla de la cédula; si el cliente ya existe en Odoo, completa el nombre.
+    async Task ChangeCedulaAsync(ChangeEventArgs e)
+    {
+        hint = null;
+        var search = CustomerLookup.ChangeIdentificationAsync(e.Value?.ToString());
+        // La cédula ya cambió: la pantalla se actualiza sin esperar a Odoo.
+        await OnChanged.InvokeAsync();
+        var status = await search;
+        // Un resultado atrasado no toca el aviso de la consulta vigente.
+        if (status == CustomerLookupStatus.Outdated)
+            return;
+        if (status == CustomerLookupStatus.Found)
+            hint = "Cliente encontrado en Odoo.";
+        else if (status == CustomerLookupStatus.NotFound)
+            hint = "Cliente nuevo: se creará en Odoo al cobrar.";
+        await OnChanged.InvokeAsync();
+    }
+}

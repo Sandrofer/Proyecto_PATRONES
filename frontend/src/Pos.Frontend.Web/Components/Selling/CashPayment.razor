@@ -1,0 +1,48 @@
+@* Efectivo recibido y billetes sugeridos. *@
+<div class="cash">
+    <label class="field">
+        <span>Efectivo recibido</span>
+        <input inputmode="decimal" data-filter="money" maxlength="8" placeholder="Escriba el monto" disabled="@Locked"
+               class="@(Error is null ? "" : "invalid")" value="@Tendered.Text" @oninput="TypeAsync" />
+    </label>
+    <div class="bills">
+        <button class="chip @(Draft.PaysExactAmount ? "on" : "")" disabled="@Locked" @onclick="ChooseExactAsync">Exacto</button>
+        @foreach (var bill in Pos.Frontend.Domain.CashTender.SuggestedBills(Draft.AmountDue))
+        {
+            <button class="chip @(Draft.AmountTendered == bill ? "on" : "")" disabled="@Locked" @onclick="() => ChooseBillAsync(bill)">@Ui.Money(bill)</button>
+        }
+    </div>
+</div>
+<Alert Message="@Error" Kind="warn" />
+
+@code {
+    [Parameter, EditorRequired] public SaleDraft Draft { get; set; } = default!;
+    // Texto escrito en el efectivo recibido.
+    [Parameter, EditorRequired] public AmountField Tendered { get; set; } = default!;
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    // El cajero escribió el efectivo recibido.
+    Task TypeAsync(ChangeEventArgs e)
+    {
+        Draft.AmountTendered = Tendered.Type(e.Value?.ToString());
+        return OnChanged.InvokeAsync();
+    }
+
+    // Elige un billete sugerido.
+    Task ChooseBillAsync(decimal bill)
+    {
+        Draft.AmountTendered = bill;
+        Tendered.Show(bill, "0.00");
+        return OnChanged.InvokeAsync();
+    }
+
+    // El cliente paga justo el total: no hace falta escribir el monto.
+    Task ChooseExactAsync()
+    {
+        Draft.ChooseExactAmount();
+        Tendered.Clear();
+        return OnChanged.InvokeAsync();
+    }
+}

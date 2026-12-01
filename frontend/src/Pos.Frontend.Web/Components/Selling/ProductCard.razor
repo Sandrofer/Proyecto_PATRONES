@@ -1,0 +1,44 @@
+@* Tarjeta de un producto: precio, stock, aviso de agotado y unidades que ya están en el carrito. *@
+<button type="button" class="product-card @(InCart is not null ? "selected" : "") @(SoldOut ? "sold-out" : "")"
+        disabled="@(Locked || SoldOut)" @onclick="() => OnAdd.InvokeAsync(Product)"
+        title="@(SoldOut ? (InCart is null ? "Agotado" : "Ya agregó todo el stock") : "Agregar " + Product.Name)">
+    @if (Product.QuantityAvailable is <= 0)
+    {
+        <span class="sold-out-tag">Agotado</span>
+    }
+    @if (InCart is not null)
+    {
+        <span class="in-cart">@Ui.Qty(InCart.Value)</span>
+    }
+    <span class="product-img">
+        @if (Product.ImageDataUrl is not null)
+        {
+            <img src="@Product.ImageDataUrl" alt="" />
+        }
+        else
+        {
+            <Icon Name="coffee" Size="28" />
+        }
+    </span>
+    <span class="product-name">@Product.Name</span>
+    <span class="product-meta">@(Product.Code ?? "sin código") · IVA @Product.TaxPercent.ToString("0.##") %</span>
+    <span class="product-foot">
+        <strong>@Ui.Money(Product.UnitPrice)</strong>
+        <span class="stock @(Product.QuantityAvailable is > 0 and <= LowStock ? "low" : "")">@(Product.QuantityAvailable is null ? "stock s/d" : Ui.Qty(Product.QuantityAvailable.Value) + " disp.")</span>
+    </span>
+</button>
+
+@code {
+    // Con esta cantidad o menos, el stock se resalta como escaso.
+    const int LowStock = 5;
+
+    [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!;
+    [Parameter, EditorRequired] public SaleDraft Draft { get; set; } = default!;
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public EventCallback<ProductDto> OnAdd { get; set; }
+
+    // Cantidad ya agregada al carrito (null si no está).
+    decimal? InCart => Draft.Cart.Lines.FirstOrDefault(l => l.Product.Id == Product.Id)?.Quantity;
+    // Sin unidades disponibles, contando las que ya se agregaron.
+    bool SoldOut => Product.QuantityAvailable is decimal available && available - (InCart ?? 0) <= 0;
+}

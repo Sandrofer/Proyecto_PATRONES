@@ -17,7 +17,7 @@ El frontend **nunca** habla con Odoo; la API key de Odoo solo existe en el backe
 | Carpeta | Contenido |
 |---|---|
 | `backend/src/Pos.Domain` | Venta (agregado), líneas, impuestos, políticas de descuento (Strategy). Sin dependencias. |
-| `backend/src/Pos.Application` | Casos de uso (input ports + interactors) y puertos de salida (`IPosGateway`, `IIdempotencyStore`…). |
+| `backend/src/Pos.Application` | Casos de uso (input ports + interactors) y puertos de salida (`ICatalogGateway`, `ISaleRegistry`, `IIdempotencyStore`…). |
 | `backend/src/Pos.Infrastructure` | Adaptador de Odoo JSON-2, cajeros (usuarios de Odoo), idempotencia, JWT. |
 | `backend/src/Pos.Api` | Endpoints REST, ProblemDetails, CORS, composición (DI). |
 | `backend/src/Pos.Shared` | Contratos (DTOs) compartidos con el frontend. |
@@ -116,7 +116,7 @@ Errores en formato ProblemDetails, en español.
 
 ```powershell
 cd backend;  dotnet test tests\Pos.UnitTests                 # 141 pruebas (+7 de volumen, opcionales): dominio, casos de uso, adaptador Odoo, login, stock, cédula, arquitectura
-cd frontend; dotnet test tests\Pos.Frontend.UnitTests        # 70 pruebas: carrito (P07), errores de la API (P08), checkout, stock, cliente
+cd frontend; dotnet test tests\Pos.Frontend.UnitTests        # 73 pruebas: carrito (P07), errores de la API (P08), checkout, stock, cliente
 
 # P09 con Odoo REAL (crea 1 venta en Odoo):
 cd backend; $env:POS_RUN_INTEGRATION="1"; dotnet test tests\Pos.IntegrationTests
@@ -142,7 +142,7 @@ cd backend; $env:POS_RUN_INTEGRATION="1"; dotnet test tests\Pos.IntegrationTests
 | Extra | Caracteres especiales, usuario y decimales del descuento | `InputRulesTests`, `frontend/.../LoginInputTests` |
 | Extra | Cantidades enteras (RN-11) | `WholeQuantityTests`, `frontend/.../CartWholeQuantityTests` |
 | Extra | Login con usuarios de Odoo y permiso de POS | `LoginTests`, `OdooOperatorDirectoryTests` |
-| Extra | Cada cajero ve solo sus ventas; el Administrador, todas | `SalesAccessTests`, `OdooPosGatewayTests` |
+| Extra | Cada cajero ve solo sus ventas; el Administrador, todas | `SalesAccessTests`, `OdooGatewayContractTests` |
 | Extra | Cobro sin confirmación y cédula cambiada durante la búsqueda | `frontend/.../PendingSaleAndLookupTests` |
 
 ### Reglas adicionales
@@ -182,8 +182,8 @@ cd backend; $env:POS_RUN_INTEGRATION="1"; dotnet test tests\Pos.IntegrationTests
   envía en silencio como consumidor final.
 - **Método de pago (RF-11).** Debe estar configurado en la sesión POS abierta de Odoo y ser de
   efectivo; cualquier otro id se rechaza (400).
-- **Efectivo recibido y vuelto (RF-11).** Campo opcional *Efectivo recibido* (vacío = monto exacto)
-  con botones de billetes sugeridos. Debe ser mayor que 0, con centavos como máximo, cubrir el
+- **Efectivo recibido y vuelto (RF-11).** Para cobrar hay que escribir el *Efectivo recibido* o
+  pulsar *Exacto* (*Verificar total* no lo exige). Hay botones de billetes sugeridos. El monto debe ser mayor que 0, con centavos como máximo, cubrir el
   total y dejar un vuelto de hasta $ 100 (evita errores como 500 en vez de 5,00). La pantalla
   muestra el vuelto al instante; Odoo guarda el pago recibido y la línea de cambio, como su propio
   POS (pago $ 5,00, vuelto −$ 2,93).

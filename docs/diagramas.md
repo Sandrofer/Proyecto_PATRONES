@@ -42,9 +42,9 @@ flowchart TB
     end
     subgraph Backend
         direction TB
-        AP["Pos.Api<br/>endpoints · JWT · errores"] --> IN["Pos.Infrastructure<br/>OdooPosGateway · OdooOperatorDirectory<br/>OdooJson2Client · InMemoryIdempotencyStore"]
+        AP["Pos.Api<br/>endpoints · JWT · errores"] --> IN["Pos.Infrastructure<br/>adaptadores Odoo* · OdooOperatorDirectory<br/>OdooJson2Client · InMemoryIdempotencyStore"]
         AP --> AA
-        IN --> AA["Pos.Application<br/>interactors · SaleBuilder<br/>puertos IPosGateway, IOperatorDirectory…"]
+        IN --> AA["Pos.Application<br/>interactors · SaleBuilder<br/>puertos ICatalogGateway, ISaleRegistry, IOperatorDirectory…"]
         AA --> DO["Pos.Domain<br/>Sale · IDiscountPolicy · Customer<br/>Cedula · CashTender"]
     end
     SH["Pos.Shared<br/>contratos (DTO) · InputRules"]

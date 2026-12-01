@@ -1,9 +1,45 @@
+# --- Compilación y publicación de .NET ---
 bin/
 obj/
-.vs/
-*.user
-docker/.env
-docker/setup/output/
-**/appsettings.Local.json
+publish/
+artifacts/
+*.nupkg
+
+# --- Resultados de pruebas y cobertura ---
 TestResults/
+*.trx
+coverage*.xml
+
+# --- Archivos locales del editor y del sistema ---
+.vs/
+.vscode/
+.idea/
+.claude/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+
+# --- Python (script de preparación de Odoo) ---
+__pycache__/
+*.pyc
+
+# --- Registros ---
 *.log
+
+# --- Secretos y configuración propia de cada equipo ---
+# Variables de entorno reales; solo se sube el archivo de ejemplo.
+.env
+.env.*
+!.env.example
+# Salida de la preparación de Odoo.
+docker/setup/output/
+# Configuración local de .NET que puede contener claves.
+**/appsettings.Local.json
+**/appsettings.*.Local.json
+**/appsettings.Development.json
+secrets.json
+# Certificados y claves privadas.
+*.pfx
+*.pem
+*.key

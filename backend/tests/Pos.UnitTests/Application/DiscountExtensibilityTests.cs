@@ -22,7 +22,7 @@ public class DiscountExtensibilityTests
     public async Task P10_A_new_policy_works_without_changing_existing_components()
     {
         var gateway = TestData.Gateway();
-        var builder = new SaleBuilder(gateway, TestData.Policies(new EmployeeDiscountPolicy()));
+        var builder = new SaleBuilder(gateway, gateway, TestData.Policies(new EmployeeDiscountPolicy()));
 
         var sale = await builder.BuildAsync(Guid.NewGuid(), TestData.TwoProducts("EMPLOYEE"), default);
 

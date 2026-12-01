@@ -1,10 +1,10 @@
-@* Pantalla principal del POS: catálogo de productos a la izquierda y la venta actual a la derecha. *@
+@* Pantalla principal del POS: catálogo a la izquierda y venta actual a la derecha.
+   Solo coordina los componentes; cada zona vive en Components/Selling. *@
 @page "/"
 @inject IPosApi Api
 @inject CheckoutUseCase Checkout
-@inject CustomerLookupUseCase CustomerLookup
+@inject SaleDraft Draft
 @inject IAuthSession Auth
-@inject NavigationManager Nav
 @inject ConnectivityState Connectivity
 @implements IDisposable
 
@@ -12,193 +12,16 @@
 
 <AuthGuard>
     <div class="pos-grid">
-        @* ===== Columna izquierda: catálogo de productos ===== *@
-        <section class="panel catalog">
-            <header class="panel-head">
-                <div>
-                    <h2>Productos</h2>
-                    <p class="muted small">Precios e impuestos vienen de Odoo</p>
-                </div>
-                @* Insignia con la sesión de caja abierta, o el error si no se pudo leer. *@
-                @if (session is not null)
-                {
-                    <span class="badge ok"><span class="dot"></span> @session.Name</span>
-                }
-                else if (sessionError is not null)
-                {
-                    <span class="badge error"><span class="dot"></span> @sessionError</span>
-                }
-            </header>
+        <ProductCatalog @ref="catalog" Draft="Draft" Locked="Locked" Session="session" SessionError="@sessionError" OnAdd="Add" />
 
-            @* Dos filtros de búsqueda dinámica: por nombre y por código. Se consulta a Odoo mientras se escribe. *@
-            <div class="filter-row">
-                <div class="search">
-                    <Icon Name="search" Class="search-icon" />
-                    <input value="@searchName" data-filter="search" maxlength="@InputRules.MaxSearchLength" placeholder="Nombre del producto…"
-                           class="@(NameFilterError is null ? "" : "invalid")" aria-label="Buscar por nombre"
-                           @oninput="e => OnFilterInput(e.Value?.ToString(), true)" />
-                </div>
-                <div class="search">
-                    <Icon Name="search" Class="search-icon" />
-                    <input value="@searchCode" data-filter="code" maxlength="@InputRules.MaxCodeLength" placeholder="Código…"
-                           class="@(CodeFilterError is null ? "" : "invalid")" aria-label="Buscar por código"
-                           @oninput="e => OnFilterInput(e.Value?.ToString(), false)" />
-                </div>
-                @if (!string.IsNullOrEmpty(searchName) || !string.IsNullOrEmpty(searchCode))
-                {
-                    <button type="button" class="btn" @onclick="ClearFiltersAsync">Limpiar</button>
-                }
-            </div>
-
-            <Alert Message="@(NameFilterError ?? CodeFilterError)" Kind="warn" />
-            <Alert Message="@catalogError" />
-
-            @* Mientras se busca: tarjetas de carga. Si no hay resultados: mensaje. Si hay: la cuadrícula de productos. *@
-            @if (searching)
-            {
-                <div class="product-grid">
-                    @for (int i = 0; i < 4; i++)
-                    {
-                        <div class="product-card skeleton"></div>
-                    }
-                </div>
-            }
-            else if (products.Count == 0)
-            {
-                <div class="empty"><Icon Name="search" Size="32" /><p>No hay productos que coincidan.</p></div>
-            }
-            else
-            {
-                <div class="product-grid">
-                    @foreach (var p in products)
-                    {
-                        // Cantidad ya agregada al carrito y si el producto se agotó (stock menos lo agregado).
-                        var inCart = Checkout.Cart.Lines.FirstOrDefault(l => l.Product.Id == p.Id)?.Quantity;
-                        var soldOut = p.QuantityAvailable is decimal av && av - (inCart ?? 0) <= 0;
-                        <button type="button" class="product-card @(inCart is not null ? "selected" : "") @(soldOut ? "sold-out" : "")"
-                                disabled="@(Locked || soldOut)" @onclick="() => Add(p)"
-                                title="@(soldOut ? (inCart is null ? "Agotado" : "Ya agregó todo el stock") : "Agregar " + p.Name)">
-                            @if (p.QuantityAvailable is <= 0)
-                            {
-                                <span class="sold-out-tag">Agotado</span>
-                            }
-                            @if (inCart is not null)
-                            {
-                                <span class="in-cart">@Ui.Qty(inCart.Value)</span>
-                            }
-                            <span class="product-img">
-                                @if (p.ImageDataUrl is not null)
-                                {
-                                    <img src="@p.ImageDataUrl" alt="" />
-                                }
-                                else
-                                {
-                                    <Icon Name="coffee" Size="28" />
-                                }
-                            </span>
-                            <span class="product-name">@p.Name</span>
-                            <span class="product-meta">@(p.Code ?? "sin código") · IVA @p.TaxPercent.ToString("0.##") %</span>
-                            <span class="product-foot">
-                                <strong>@Ui.Money(p.UnitPrice)</strong>
-                                <span class="stock @(p.QuantityAvailable is > 0 and <= 5 ? "low" : "")">@(p.QuantityAvailable is null ? "stock s/d" : Ui.Qty(p.QuantityAvailable.Value) + " disp.")</span>
-                            </span>
-                        </button>
-                    }
-                </div>
-            }
-            <Pager Page="page" TotalPages="totalPages" Disabled="searching" OnPageChange="GoToPageAsync" />
-        </section>
-
-        @* ===== Columna derecha: venta actual (carrito, cliente, descuento, pago y totales) ===== *@
         <section class="panel cart">
-            <header class="panel-head">
-                <div>
-                    <h2><Icon Name="cart" /> Venta actual</h2>
-                    <p class="muted small">@Checkout.Cart.Lines.Count producto(s)</p>
-                </div>
-            </header>
+            <CartLines @ref="cartLines" Draft="Draft" Locked="Locked" Quote="quote" OnRemoveRequested="AskRemove" />
 
-            @* Lista de productos de la venta, con cantidad editable y botón para quitar. *@
-            @if (Checkout.Cart.IsEmpty)
-            {
-                <div class="empty"><Icon Name="cart" Size="32" /><p>Toque un producto para agregarlo.</p></div>
-            }
-            else
-            {
-                <ul class="cart-lines">
-                    @foreach (var line in Checkout.Cart.Lines)
-                    {
-                        var pid = line.Product.Id;
-                        var qty = line.Quantity;
-                        <li>
-                            <div class="cart-info">
-                                <span class="cart-name">@line.Product.Name</span>
-                                <span class="muted small">@Ui.Money(line.Product.UnitPrice) c/u</span>
-                            </div>
-                            <div class="stepper">
-                                <button class="icon-btn" disabled="@(Locked || qty <= 1)" aria-label="Restar"
-                                        @onclick="() => Run(() => Checkout.Cart.SetQuantity(pid, qty - 1))"><Icon Name="minus" Size="14" /></button>
-                                <input @key="(pid, qtyRender)" inputmode="numeric" data-filter="digits" maxlength="4" value="@qty" disabled="@Locked"
-                                       @onchange="e => ChangeQuantity(pid, e.Value)" aria-label="Cantidad" />
-                                <button class="icon-btn" disabled="@(Locked || Pos.Frontend.Domain.Cart.RemainingStock(line.Product, qty) is <= 0)" aria-label="Sumar"
-                                        @onclick="() => Run(() => Checkout.Cart.SetQuantity(pid, qty + 1))"><Icon Name="plus" Size="14" /></button>
-                            </div>
-                            <span class="cart-sub">@Ui.Money(quote?.Lines.FirstOrDefault(q => q.ProductId == pid)?.SubtotalWithTax ?? line.Subtotal)</span>
-                            <button class="icon-btn danger" disabled="@Locked" @onclick="() => AskRemove(line)" aria-label="Quitar"><Icon Name="trash" Size="15" /></button>
-                        </li>
-                    }
-                </ul>
-            }
-            <Alert Message="@cartError" />
+            <CustomerForm Draft="Draft" Locked="Locked" OnChanged="InvalidateQuote" OnModeChanged="ClearCartError" />
 
-            @* Cliente: consumidor final, o identificado con cédula y nombre. *@
-            <fieldset class="customer">
-                <legend><Icon Name="user" Size="15" /> Cliente</legend>
-                <div class="segmented">
-                    <button type="button" class="@(Checkout.CustomerRequired ? "" : "on")" disabled="@Locked" @onclick="() => SetCustomerMode(false)">Consumidor final</button>
-                    <button type="button" class="@(Checkout.CustomerRequired ? "on" : "")" disabled="@Locked" @onclick="() => SetCustomerMode(true)">Con cédula</button>
-                </div>
-                @if (Checkout.CustomerRequired)
-                {
-                    <div class="form-grid tight">
-                        <label class="field">
-                            <span>Cédula</span>
-                            <input value="@Checkout.CustomerIdentification" inputmode="numeric" data-filter="digits" maxlength="10" placeholder="1710034065"
-                                   disabled="@Locked" class="@CedulaClass" @oninput="ChangeCedulaAsync" />
-                        </label>
-                        <label class="field">
-                            <span>Nombre</span>
-                            <input value="@Checkout.CustomerName" data-filter="name" placeholder="Nombre y apellido" maxlength="@InputRules.MaxNameLength" disabled="@Locked"
-                                   @oninput="ChangeCustomerName" />
-                        </label>
-                    </div>
-                    @if (customerHint is not null)
-                    {
-                        <p class="hint ok"><Icon Name="check" Size="14" /> @customerHint</p>
-                    }
-                    <Alert Message="@CustomerError" Kind="warn" />
-                }
-            </fieldset>
-
-            @* Política de descuento, porcentaje (si la política lo pide) y método de pago. *@
             <div class="form-grid">
-                <label class="field">
-                    <span>Descuento</span>
-                    <select value="@Checkout.DiscountPolicyCode" disabled="@Locked" @onchange="ChangePolicy">
-                        @foreach (var policy in policies)
-                        {
-                            <option value="@policy.Code">@policy.Description</option>
-                        }
-                    </select>
-                </label>
-                @if (SelectedPolicy?.RequiresPercent == true)
-                {
-                    <label class="field">
-                        <span>Porcentaje</span>
-                        <input inputmode="decimal" data-filter="money" maxlength="5" placeholder="@($"0 – {SelectedPolicy.MaxPercent:0.##}")" disabled="@Locked"
-                               value="@percentText" @oninput="ChangePercent" />
-                    </label>
-                }
+                <DiscountFields Draft="Draft" Percent="percentField" Locked="Locked"
+                                OnPolicyChanged="OnPolicyChanged" OnPercentChanged="OnDiscountChanged" />
                 <label class="field">
                     <span>Método de pago</span>
                     <select @bind="paymentMethodId" disabled="@Locked">
@@ -212,97 +35,24 @@
             </div>
             <Alert Message="@DiscountError" Kind="warn" />
 
-            @* Efectivo recibido y billetes sugeridos (solo con pago en efectivo). *@
-            @if (!Checkout.Cart.IsEmpty && SelectedPaymentIsCash)
+            @if (!Draft.Cart.IsEmpty && SelectedPaymentIsCash)
             {
-                <div class="cash">
-                    <label class="field">
-                        <span>Efectivo recibido</span>
-                        <input inputmode="decimal" data-filter="money" maxlength="8" placeholder="Monto exacto" disabled="@Locked"
-                               class="@(CashError is null ? "" : "invalid")"
-                               value="@tenderedText"
-                               @oninput="ChangeTendered" />
-                    </label>
-                    <div class="bills">
-                        <button class="chip @(Checkout.AmountTendered is null ? "on" : "")" disabled="@Locked" @onclick="() => SetTendered(null)">Exacto</button>
-                        @foreach (var bill in Pos.Frontend.Domain.CashTender.SuggestedBills(Checkout.AmountDue))
-                        {
-                            <button class="chip @(Checkout.AmountTendered == bill ? "on" : "")" disabled="@Locked" @onclick="() => SetTendered(bill)">@Ui.Money(bill)</button>
-                        }
-                    </div>
-                </div>
-                <Alert Message="@CashError" Kind="warn" />
+                <CashPayment Draft="Draft" Tendered="tenderedField" Error="@CashError" Locked="Locked" OnChanged="ClearCheckoutMessage" />
             }
 
-            @* Totales: se muestran los verificados por la API, o los provisionales calculados aquí. *@
-            @{
-                decimal discountShown = quote?.DiscountPercent ?? Checkout.ProvisionalDiscountPercent;
-                var provisional = Checkout.Cart.CalculateTotals(discountShown);
-            }
-            <div class="totals">
-                <div><span>Subtotal</span><span>@Ui.Money(quote?.AmountUntaxed ?? provisional.Untaxed)</span></div>
-                <div><span>IVA</span><span>@Ui.Money(quote?.AmountTax ?? provisional.Tax)</span></div>
-                @if (discountShown > 0)
-                {
-                    <div class="discount"><span>Descuento aplicado</span><span>@discountShown.ToString("0.##") %</span></div>
-                }
-                <div class="grand">
-                    <span>Total <small class="@(quote is null ? "tag" : "tag ok")">@(quote is null ? "provisional" : "verificado")</small></span>
-                    <span>@Ui.Money(quote?.AmountTotal ?? provisional.Total)</span>
-                </div>
-                @if (SelectedPaymentIsCash && Checkout.AmountTendered is decimal received && CashError is null)
-                {
-                    <div><span>Recibido</span><span>@Ui.Money(received)</span></div>
-                    <div class="change"><span>Vuelto</span><span>@Ui.Money(Checkout.Change)</span></div>
-                }
-            </div>
+            <SaleTotalsPanel Draft="Draft" Quote="quote" ShowChange="@(SelectedPaymentIsCash && CashError is null)" />
 
-            @* Pie fijo del carrito: el aviso del cobro y los botones siempre quedan a la vista. *@
-            <div class="cart-footer">
-                <Alert Message="@checkoutMessage" Kind="@checkoutKind" />
+            <CheckoutActions Message="@checkoutMessage" Kind="@checkoutKind" Busy="busy"
+                             HasPendingSale="@(Checkout.PendingOperation is not null)" HasSession="@(session is not null)"
+                             BlockingError="@BlockingError" QuoteBlockingError="@QuoteBlockingError" Total="@(quote?.AmountTotal ?? Draft.AmountDue)"
+                             OnQuote="QuoteAsync" OnConfirm="ConfirmAsync" OnDiscard="Discard" />
 
-                @* Botones de acción: verificar y cobrar; si quedó un cobro pendiente, solo descartar o reintentar. *@
-                <div class="actions">
-                    @if (Checkout.PendingOperation is not null)
-                    {
-                        <button class="btn" disabled="@busy" @onclick="Discard">Descartar</button>
-                        <button class="btn primary" disabled="@busy" @onclick="ConfirmAsync"><Icon Name="refresh" /> Reintentar</button>
-                    }
-                    else
-                    {
-                        <button class="btn" disabled="@(busy || BlockingError is not null)" title="@BlockingError" @onclick="QuoteAsync">Verificar total</button>
-                        <button class="btn primary big" disabled="@(busy || session is null || BlockingError is not null)" title="@BlockingError" @onclick="ConfirmAsync">
-                            @if (busy)
-                            {
-                                <span class="spinner"></span> <span>Registrando…</span>
-                            }
-                            else
-                            {
-                                <Icon Name="check" /> <span>Cobrar @Ui.Money(quote?.AmountTotal ?? provisional.Total)</span>
-                            }
-                        </button>
-                    }
-                </div>
-            </div>
-
-            @* Resumen de la última venta registrada, con accesos al detalle y a la impresión. *@
-            @if (lastRegistration is { OrderId: not null })
-            {
-                <div class="receipt">
-                    <Icon Name="receipt" Size="22" />
-                    <div>
-                        <strong>@lastRegistration.OrderName</strong>
-                        <span class="muted small">@Ui.StatusLabel(lastRegistration.State) · @Ui.Money(lastRegistration.AmountTotal)@(lastRegistration.Change is > 0 ? $" · vuelto {Ui.Money(lastRegistration.Change.Value)}" : "")</span>
-                    </div>
-                    <a class="btn small" href="sales/@lastRegistration.OrderId">Ver detalle</a>
-                    <a class="btn small primary" href="sales/@(lastRegistration.OrderId)?imprimir=1"><Icon Name="receipt" /> Imprimir</a>
-                </div>
-            }
+            <LastSaleReceipt Registration="lastRegistration" />
         </section>
     </div>
 </AuthGuard>
 
-@* Ventana de confirmación al quitar un producto de la venta. *@
+@* Ventana de confirmación al quitar un producto. Va fuera del carrito fijo para cubrir toda la pantalla. *@
 <ConfirmDialog Open="@(pendingRemoval is not null)"
                Title="Quitar producto"
                Message="@($"¿Desea quitar «{pendingRemoval?.Product.Name}» de la venta actual?")"
@@ -310,266 +60,102 @@
                OnConfirm="ConfirmRemove" OnCancel="CancelRemove" />
 
 @code {
-    // Texto de los filtros de búsqueda (nombre y código).
-    string? searchName, searchCode;
-    // searching = consultando productos; busy = registrando o cotizando la venta.
-    bool searching, busy;
-    // Productos mostrados, políticas de descuento y sesión de caja leídas de la API.
-    List<ProductDto> products = [];
-    // Página del catálogo que se muestra y cuántas hay.
-    int page = 1, totalPages = 1;
-    List<DiscountPolicyDto> policies = [];
+    ProductCatalog? catalog;
+    CartLines? cartLines;
+
+    // busy = registrando o cotizando la venta.
+    bool busy;
+    // Sesión de caja leída de la API, o el motivo por el que no se pudo leer.
     PosSessionDto? session;
+    string? sessionError;
     // Cotización verificada por la API (null = se muestra el total provisional).
     SaleQuoteDto? quote;
     // Resultado de la última venta registrada.
     SaleRegistrationDto? lastRegistration;
-    // Método de pago elegido.
     int paymentMethodId;
-    // Mensajes de error de cada zona de la pantalla.
-    string? sessionError, catalogError, cartError, checkoutMessage;
-    // Tipo del mensaje de cobro: ok, warn o error.
+    // Mensaje del cobro y su tipo: ok, warn o error.
+    string? checkoutMessage;
     string checkoutKind = "error";
+    // Lo escrito en los campos numéricos.
+    readonly AmountField percentField = new(), tenderedField = new();
+    // Línea que el cajero quiere quitar; mientras no sea null se muestra la confirmación.
+    Pos.Frontend.Domain.CartLine? pendingRemoval;
 
     // La pantalla se bloquea mientras se registra o hay un cobro pendiente.
     bool Locked => busy || Checkout.PendingOperation is not null;
-    // Se incrementa para obligar a redibujar los campos de cantidad.
-    int qtyRender;
-    string? customerHint;
-    // Indican que lo escrito en el porcentaje o en el efectivo no es un número.
-    bool percentNotNumber, tenderedNotNumber;
-    // Lo que el cajero escribió, conservado aunque no sea un número, para que el campo
-    // y el aviso siempre coincidan.
-    string tenderedText = "", percentText = "";
-
-    // Verdadero si el método de pago elegido es efectivo.
     bool SelectedPaymentIsCash => session?.PaymentMethods.FirstOrDefault(m => m.Id == paymentMethodId)?.IsCash == true;
-    // Error del efectivo recibido (no numérico o inválido), o null.
-    string? CashError => tenderedNotNumber ? "El efectivo recibido debe ser un número, por ejemplo 5 o 10.50." : Checkout.ValidateCash();
 
     // Validación en vivo: el mensaje aparece apenas el dato es incorrecto, y
     // Verificar/Cobrar quedan deshabilitados hasta corregirlo.
-    string? CustomerError => Checkout.CustomerRequired ? Checkout.ValidateCustomer() : null;
-    string? DiscountError => Checkout.Cart.IsEmpty ? null
-        : percentNotNumber ? "El porcentaje de descuento debe ser un número, por ejemplo 5 o 7.5."
-        : Checkout.ValidateDiscount();
-    string? BlockingError => Connectivity.ChargeBlockedReason
-        ?? (percentNotNumber ? DiscountError
-        : tenderedNotNumber ? CashError
-        : Checkout.ValidateBeforeSending(paymentMethodId));
+    string? CashError => tenderedField.IsNotNumber
+        ? "El efectivo recibido debe ser un número, por ejemplo 5 o 10.50."
+        : SaleRules.ValidateCash(Draft);
+    string? DiscountError => Draft.Cart.IsEmpty ? null
+        : percentField.IsNotNumber ? "El porcentaje de descuento debe ser un número, por ejemplo 5 o 7.5."
+        : DiscountRules.Validate(Draft);
+    // Motivo que bloquea el cobro, y el que bloquea solo la verificación del total.
+    string? BlockingError => FieldBlockingError ?? SaleRules.Validate(Draft, paymentMethodId);
+    string? QuoteBlockingError => FieldBlockingError ?? SaleRules.ValidateForQuote(Draft, paymentMethodId);
+    // Bloqueos comunes: sin conexión o un campo numérico mal escrito.
+    string? FieldBlockingError => Connectivity.ChargeBlockedReason
+        ?? (percentField.IsNotNumber ? DiscountError
+        : tenderedField.IsNotNumber ? CashError
+        : null);
 
-    // El cajero escribió el efectivo recibido: se convierte a número y se guarda en la venta.
-    void ChangeTendered(ChangeEventArgs e)
-    {
-        checkoutMessage = null;
-        tenderedText = e.Value?.ToString() ?? "";
-        tenderedNotNumber = !DecimalInput.TryParse(tenderedText, out var amount);
-        Checkout.AmountTendered = amount;
-    }
-
-    // Elige un billete sugerido (o "Exacto" con null) como efectivo recibido.
-    void SetTendered(decimal? amount)
-    {
-        tenderedNotNumber = false;
-        checkoutMessage = null;
-        Checkout.AmountTendered = amount;
-        tenderedText = amount?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "";
-    }
-
-    // Clase de color del campo cédula: verde si es válida, roja si no, sin clase si está vacía.
-    string CedulaClass => string.IsNullOrEmpty(Checkout.CustomerIdentification) ? ""
-        : Pos.Frontend.Domain.Cedula.IsValid(Checkout.CustomerIdentification.Trim()) ? "valid" : "invalid";
-
-    // Cambia entre "Consumidor final" y "Con cédula"; al volver a consumidor final se borran los datos.
-    void SetCustomerMode(bool on)
-    {
-        Checkout.CustomerRequired = on;
-        customerHint = cartError = null;
-        quote = null;
-        if (!on)
-        {
-            Checkout.CustomerIdentification = "";
-            Checkout.CustomerName = "";
-        }
-    }
-
-    // Guarda el nombre escrito del cliente e invalida la cotización anterior.
-    void ChangeCustomerName(ChangeEventArgs e)
-    {
-        Checkout.CustomerName = e.Value?.ToString() ?? "";
-        quote = null;
-    }
-
-    // Se ejecuta con cada tecla de la cédula; si el cliente ya existe en Odoo, completa el nombre.
-    async Task ChangeCedulaAsync(ChangeEventArgs e)
-    {
-        customerHint = null;
-        quote = null;
-        var status = await CustomerLookup.ChangeIdentificationAsync(e.Value?.ToString());
-        // Un resultado atrasado no toca el aviso de la consulta vigente.
-        if (status == CustomerLookupStatus.Found)
-            customerHint = "Cliente encontrado en Odoo.";
-        else if (status == CustomerLookupStatus.NotFound)
-            customerHint = "Cliente nuevo: se creará en Odoo al cobrar.";
-    }
-    // Política de descuento elegida por el cajero.
-    DiscountPolicyDto? SelectedPolicy => Checkout.SelectedPolicy;
-
-    // Al abrir la pantalla: se suscribe a los cambios y carga la sesión, las políticas y los productos.
+    // Al abrir la pantalla: se suscribe a los cambios y carga la sesión y las políticas.
     protected override async Task OnInitializedAsync()
     {
-        Checkout.Cart.Changed += OnCartChanged;
+        Draft.Cart.Changed += OnCartChanged;
         Connectivity.Changed += OnConnectivityChanged;
         // La venta en curso sobrevive al cambiar de pantalla: los campos deben mostrar sus valores.
-        tenderedText = Checkout.AmountTendered?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "";
-        percentText = Checkout.DiscountPercent?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        tenderedField.Show(Draft.AmountTendered, "0.00");
+        percentField.Show(Draft.DiscountPercent);
         if (!Auth.IsAuthenticated) return;
 
         var sessionTask = Api.GetActiveSessionAsync();
         var policiesTask = Api.GetDiscountPoliciesAsync();
-        await SearchAsync();
-
         ApplySession(await sessionTask);
-
-        var p = await policiesTask;
-        policies = p.Value?.ToList() ?? [];
-        Checkout.Policies = policies;
+        Draft.Policies = (await policiesTask).Value ?? [];
     }
 
     // Guarda la sesión leída y elige por defecto el método de pago en efectivo.
-    void ApplySession(ApiResult<PosSessionDto> s)
+    void ApplySession(ApiResult<PosSessionDto> result)
     {
-        session = s.Value;
-        sessionError = s.IsSuccess ? null : s.Error;
+        session = result.Value;
+        sessionError = result.IsSuccess ? null : result.Error;
         paymentMethodId = session?.PaymentMethods.FirstOrDefault(m => m.IsCash)?.Id ?? 0;
     }
 
-    // Vuelve a cargar la sesión de caja (por ejemplo, cuando Odoo regresa).
-    async Task LoadSessionAsync()
-    {
-        ApplySession(await Api.GetActiveSessionAsync());
-        if (products.Count == 0)
-            await SearchAsync();
-    }
+    // Agrega un producto al carrito; si una regla lo rechaza, el carrito muestra el motivo.
+    void Add(ProductDto product) => cartLines?.Run(() => Draft.Cart.Add(product.ToCartProduct()));
 
-    // Errores de validación de cada filtro de búsqueda.
-    string? NameFilterError => InputRules.ValidateSearch(searchName);
-    string? CodeFilterError => InputRules.ValidateProductCode(searchCode);
-
-    // Búsqueda dinámica: espera una pausa tras la última tecla y entonces consulta.
-    // Una respuesta tardía de un texto viejo nunca pisa la lista del texto actual.
-    readonly Debouncer debouncer = new();
-    int searchVersion;
-
-    // Se escribió en un filtro: guarda el texto y programa la búsqueda desde la primera página.
-    async Task OnFilterInput(string? text, bool isName)
-    {
-        if (isName) searchName = text; else searchCode = text;
-        if (!await debouncer.WaitAsync())
-            return;
-        page = 1;
-        await SearchAsync();
-    }
-
-    // Borra ambos filtros y vuelve a listar todos los productos.
-    async Task ClearFiltersAsync()
-    {
-        debouncer.Cancel();
-        searchName = searchCode = null;
-        page = 1;
-        await SearchAsync();
-    }
-
-    // Muestra otra página del catálogo.
-    async Task GoToPageAsync(int target)
-    {
-        page = target;
-        await SearchAsync();
-    }
-
-    // Consulta los productos a la API con los filtros y la página actuales.
-    async Task SearchAsync()
-    {
-        // Un filtro inválido muestra su aviso y no consulta.
-        if (NameFilterError is not null || CodeFilterError is not null)
-            return;
-        int version = ++searchVersion;
-        searching = true;
-        var result = await Api.SearchProductsAsync(searchName?.Trim(), searchCode?.Trim(), page);
-        if (version != searchVersion)
-            return;
-        totalPages = result.Value?.TotalPages ?? 1;
-        // Si el catálogo se redujo y la página ya no existe, se muestra la última.
-        if (result.IsSuccess && page > totalPages)
-        {
-            await GoToPageAsync(totalPages);
-            return;
-        }
-        products = result.Value?.Items.ToList() ?? [];
-        catalogError = result.IsSuccess ? null : result.Error;
-        searching = false;
-    }
-
-    // Agrega un producto al carrito.
-    void Add(ProductDto p) => Run(() => Checkout.Cart.Add(p.ToCartProduct()));
-    // Línea que el cajero quiere quitar; mientras no sea null se muestra la confirmación.
-    Pos.Frontend.Domain.CartLine? pendingRemoval;
     void AskRemove(Pos.Frontend.Domain.CartLine line) => pendingRemoval = line;
     void CancelRemove() => pendingRemoval = null;
+
     // El cajero confirmó: se quita el producto del carrito.
     void ConfirmRemove()
     {
         if (pendingRemoval is { } line)
-            Run(() => Checkout.Cart.Remove(line.Product.Id));
+            cartLines?.Run(() => Draft.Cart.Remove(line.Product.Id));
         pendingRemoval = null;
     }
 
-    // El cajero escribió una cantidad en el carrito.
-    void ChangeQuantity(int productId, object? value)
+    // Cambió un dato de la venta: la cotización anterior ya no vale.
+    void InvalidateQuote() => quote = null;
+    void ClearCheckoutMessage() => checkoutMessage = null;
+    void ClearCartError() => cartLines?.ClearError();
+
+    // Cambió el porcentaje: se invalidan la cotización y el aviso anterior.
+    void OnDiscountChanged()
     {
-        if (!DecimalInput.TryParse(value?.ToString(), out var parsed) || parsed is not { } qty || qty <= 0)
-        {
-            cartError = "La cantidad debe ser un número mayor que cero.";
-            qtyRender++;
-            return;
-        }
-        Run(() => Checkout.Cart.SetQuantity(productId, qty));
+        InvalidateQuote();
+        ClearCheckoutMessage();
     }
 
-    // Cambió la política de descuento: se reinicia el porcentaje y la cotización.
-    void ChangePolicy(ChangeEventArgs e)
+    void OnPolicyChanged()
     {
-        Checkout.DiscountPolicyCode = e.Value?.ToString() ?? "NONE";
-        Checkout.DiscountPercent = null;
-        percentNotNumber = false;
-        percentText = "";
-        checkoutMessage = cartError = null;
-        quote = null;
-    }
-
-    // El cajero escribió el porcentaje del descuento manual.
-    void ChangePercent(ChangeEventArgs e)
-    {
-        quote = null;
-        checkoutMessage = null;
-        percentText = e.Value?.ToString() ?? "";
-        percentNotNumber = !DecimalInput.TryParse(percentText, out var percent);
-        Checkout.DiscountPercent = percent;
-    }
-
-    // Ejecuta una acción sobre el carrito y muestra el mensaje si la regla de negocio la rechaza.
-    void Run(Action action)
-    {
-        try
-        {
-            action();
-            cartError = null;
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            cartError = ex.Message;
-            qtyRender++; // vuelve a dibujar el campo con la cantidad real
-        }
+        OnDiscountChanged();
+        ClearCartError();
     }
 
     // Botón "Verificar total": pide a la API los totales oficiales.
@@ -593,50 +179,55 @@
         if (result.Success)
         {
             lastRegistration = result.Registration;
-            SetCustomerMode(false);
-            ClearAmountFields();
-            quote = null;
-            await SearchAsync();
+            ClearForm();
+            // El stock cambió: se vuelve a leer el catálogo.
+            if (catalog is not null)
+                await catalog.RefreshAsync();
         }
         busy = false;
-    }
-
-    // Vacía los campos de efectivo y porcentaje al terminar o descartar una venta.
-    void ClearAmountFields()
-    {
-        tenderedNotNumber = percentNotNumber = false;
-        tenderedText = percentText = "";
     }
 
     // Descarta la operación pendiente (el cajero debe revisar el historial antes de cobrar de nuevo).
     void Discard()
     {
         Checkout.Reset();
-        ClearAmountFields();
+        ClearForm();
         checkoutMessage = "Operación descartada. Revise el historial antes de volver a cobrar.";
         checkoutKind = "warn";
+    }
+
+    // Vacía lo que pertenece a la venta que terminó.
+    void ClearForm()
+    {
+        percentField.Clear();
+        tenderedField.Clear();
+        ClearCartError();
+        InvalidateQuote();
     }
 
     // El carrito cambió: la cotización anterior ya no vale y se redibuja la pantalla.
     void OnCartChanged()
     {
-        quote = null;
+        InvalidateQuote();
         StateHasChanged();
     }
 
-    // Cuando Odoo regresa, se recarga la sesión (métodos de pago) si faltaba.
+    // Cuando Odoo regresa, se recarga lo que faltaba (métodos de pago y productos).
     void OnConnectivityChanged() => InvokeAsync(async () =>
     {
         if (Connectivity.CanCharge && session is null)
-            await LoadSessionAsync();
+        {
+            ApplySession(await Api.GetActiveSessionAsync());
+            if (catalog is not null)
+                await catalog.ReloadIfEmptyAsync();
+        }
         StateHasChanged();
     });
 
-    // Al salir de la pantalla se cancelan las suscripciones y la búsqueda pendiente.
+    // Al salir de la pantalla se cancelan las suscripciones.
     public void Dispose()
     {
-        debouncer.Dispose();
-        Checkout.Cart.Changed -= OnCartChanged;
+        Draft.Cart.Changed -= OnCartChanged;
         Connectivity.Changed -= OnConnectivityChanged;
     }
 }

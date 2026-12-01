@@ -34,9 +34,9 @@ static class TestData
         }.Concat(extra));
 
     // Doble de la puerta de entrada a Odoo, con una sesión abierta y los tres productos del catálogo.
-    public static IPosGateway Gateway(PosSession? session = null)
+    public static IFakeOdoo Gateway(PosSession? session = null)
     {
-        var gateway = Substitute.For<IPosGateway>();
+        var gateway = Substitute.For<IFakeOdoo>();
         var all = new[] { Coffee, Sandwich, Disabled };
         gateway.GetProductsAsync(Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
             .Returns(ci => all.Where(p => ci.Arg<IReadOnlyCollection<int>>().Contains(p.Id)).ToList());
@@ -44,6 +44,6 @@ static class TestData
         return gateway;
     }
 
-    public static SaleBuilder Builder(IPosGateway gateway, IDiscountPolicyCatalog? policies = null) =>
-        new(gateway, policies ?? Policies());
+    public static SaleBuilder Builder(IFakeOdoo gateway, IDiscountPolicyCatalog? policies = null) =>
+        new(gateway, gateway, policies ?? Policies());
 }

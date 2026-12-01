@@ -16,9 +16,9 @@ public class DiscountValidationTests
         new("VOLUME", "Volumen", false, 5m, MinimumAmount: 100m)
     ];
 
-    static CheckoutUseCase Checkout(decimal coffees = 1)
+    static SaleDraft Sale(decimal coffees = 1)
     {
-        var c = new CheckoutUseCase(Substitute.For<IPosApi>()) { Policies = Policies };
+        var c = new SaleDraft { Policies = Policies };
         c.Cart.Add(new CartProduct(1, "Café", null, 2.50m, 15m, false), coffees);
         return c;
     }
@@ -27,12 +27,12 @@ public class DiscountValidationTests
     public async Task Volume_discount_below_100_is_blocked_before_calling_the_API()
     {
         var api = Substitute.For<IPosApi>();
-        var c = new CheckoutUseCase(api) { Policies = Policies, DiscountPolicyCode = "VOLUME" };
+        var c = new SaleDraft { Policies = Policies, DiscountPolicyCode = "VOLUME" };
         c.Cart.Add(new CartProduct(1, "Café", null, 2.50m, 15m, false));
 
-        Assert.Contains("compra mínima de $ 100", c.ValidateDiscount());
+        Assert.Contains("compra mínima de $ 100", DiscountRules.Validate(c));
         Assert.Equal(0m, c.ProvisionalDiscountPercent);
-        var result = await c.ConfirmAsync(1);
+        var result = await TestCheckout.For(c, api).ConfirmAsync(1);
         Assert.False(result.Success);
         await api.DidNotReceiveWithAnyArgs().RegisterSaleAsync(default, default!);
     }
@@ -40,23 +40,23 @@ public class DiscountValidationTests
     [Fact]
     public void Volume_discount_from_100_is_shown_in_the_provisional_total()
     {
-        var c = Checkout(35);   // 100.63
+        var c = Sale(35);   // 100.63
         c.DiscountPolicyCode = "VOLUME";
-        Assert.Null(c.ValidateDiscount());
+        Assert.Null(DiscountRules.Validate(c));
         Assert.Equal(5m, c.ProvisionalDiscountPercent);
     }
 
     [Fact]
     public void Student_discount_needs_a_customer_with_cedula()
     {
-        var c = Checkout();
+        var c = Sale();
         c.DiscountPolicyCode = "STUDENT";
-        Assert.Contains("cédula", c.ValidateDiscount());
+        Assert.Contains("cédula", DiscountRules.Validate(c));
 
         c.CustomerRequired = true;
         c.CustomerIdentification = "1710034065";
         c.CustomerName = "Ana Torres";
-        Assert.Null(c.ValidateDiscount());
+        Assert.Null(DiscountRules.Validate(c));
     }
 
     [Theory]
@@ -66,18 +66,18 @@ public class DiscountValidationTests
     [InlineData(5.555, "2 decimales")]
     public void Manual_percent_is_validated(double? percent, string expected)
     {
-        var c = Checkout();
+        var c = Sale();
         c.DiscountPolicyCode = "MANUAL";
         c.DiscountPercent = percent is null ? null : (decimal)percent.Value;
-        Assert.Contains(expected, c.ValidateDiscount());
+        Assert.Contains(expected, DiscountRules.Validate(c));
     }
 
     [Fact]
     public void Con_cedula_selected_but_empty_is_not_sent_as_consumidor_final()
     {
-        var c = Checkout();
+        var c = Sale();
         c.CustomerRequired = true;
-        Assert.Contains("cédula", c.ValidateBeforeSending(1));
+        Assert.Contains("cédula", SaleRules.Validate(c, 1));
     }
 
     [Theory]
@@ -86,11 +86,11 @@ public class DiscountValidationTests
     [InlineData("Jo")]
     public void Customer_name_must_be_letters(string name)
     {
-        var c = Checkout();
+        var c = Sale();
         c.CustomerRequired = true;
         c.CustomerIdentification = "1710034065";
         c.CustomerName = name;
-        Assert.NotNull(c.ValidateCustomer());
+        Assert.NotNull(CustomerRules.Validate(c));
     }
 
     [Fact]

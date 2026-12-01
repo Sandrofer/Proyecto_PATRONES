@@ -1,0 +1,42 @@
+@* Política de descuento y, si la política lo pide, el porcentaje. Se dibuja dentro de la cuadrícula del carrito. *@
+<label class="field">
+    <span>Descuento</span>
+    <select value="@Draft.DiscountPolicyCode" disabled="@Locked" @onchange="ChangePolicyAsync">
+        @foreach (var policy in Draft.Policies)
+        {
+            <option value="@policy.Code">@policy.Description</option>
+        }
+    </select>
+</label>
+@if (Draft.SelectedPolicy?.RequiresPercent == true)
+{
+    <label class="field">
+        <span>Porcentaje</span>
+        <input inputmode="decimal" data-filter="money" maxlength="5" placeholder="@($"0 – {Draft.SelectedPolicy.MaxPercent:0.##}")" disabled="@Locked"
+               value="@Percent.Text" @oninput="ChangePercentAsync" />
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public SaleDraft Draft { get; set; } = default!;
+    // Texto escrito en el porcentaje.
+    [Parameter, EditorRequired] public AmountField Percent { get; set; } = default!;
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public EventCallback OnPolicyChanged { get; set; }
+    [Parameter] public EventCallback OnPercentChanged { get; set; }
+
+    // Cambió la política de descuento: se reinicia el porcentaje.
+    Task ChangePolicyAsync(ChangeEventArgs e)
+    {
+        Draft.DiscountPolicyCode = e.Value?.ToString() ?? SaleDraft.NoDiscount;
+        Draft.DiscountPercent = null;
+        Percent.Clear();
+        return OnPolicyChanged.InvokeAsync();
+    }
+
+    Task ChangePercentAsync(ChangeEventArgs e)
+    {
+        Draft.DiscountPercent = Percent.Type(e.Value?.ToString());
+        return OnPercentChanged.InvokeAsync();
+    }
+}

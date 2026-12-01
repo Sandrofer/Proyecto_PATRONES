@@ -9,7 +9,7 @@ namespace Pos.UnitTests.Application;
 // Permisos del historial: cada cajero ve solo sus ventas y el Administrador ve todas.
 public class SalesAccessTests
 {
-    readonly IPosGateway _gateway = Substitute.For<IPosGateway>();
+    readonly ISalesHistoryGateway _gateway = Substitute.For<ISalesHistoryGateway>();
 
     public SalesAccessTests() =>
         _gateway.GetOrdersAsync(default!, default!, default)

@@ -21,6 +21,9 @@ public static class DependencyContainer
 
         // Casos de uso de la interfaz.
         services.AddSingleton<LoginUseCase>();
+        // La venta en preparación es única y sobrevive al cambiar de pantalla.
+        services.AddSingleton<SaleDraft>();
+        services.AddSingleton<SaleSubmitter>();
         services.AddSingleton<CheckoutUseCase>();
         services.AddSingleton<CustomerLookupUseCase>();
         return services;

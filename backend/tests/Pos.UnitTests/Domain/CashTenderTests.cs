@@ -42,7 +42,7 @@ public class CashTenderTests
     public async Task Api_rejects_cash_that_does_not_cover_the_total_before_calling_Odoo()
     {
         var gateway = TestData.Gateway();
-        var interactor = new RegisterSaleInteractor(gateway, TestData.Builder(gateway),
+        var interactor = new RegisterSaleInteractor(gateway, gateway, TestData.Builder(gateway),
             new InMemoryIdempotencyStore(), Substitute.For<ICurrentOperator>());
         var request = TestData.TwoProducts() with { AmountTendered = 5m };   // total 10.35 (sin descuento)
 
@@ -58,7 +58,7 @@ public class CashTenderTests
         var gateway = TestData.Gateway();
         gateway.SubmitPaidOrderAsync(Arg.Any<OrderSubmission>(), Arg.Any<CancellationToken>())
             .Returns(new RegisteredOrder(77, "Shop/0001", "paid", 10.35m, 9.65m));
-        var interactor = new RegisterSaleInteractor(gateway, TestData.Builder(gateway),
+        var interactor = new RegisterSaleInteractor(gateway, gateway, TestData.Builder(gateway),
             new InMemoryIdempotencyStore(), Substitute.For<ICurrentOperator>());
 
         var result = await interactor.HandleAsync(Guid.NewGuid(), TestData.TwoProducts() with { AmountTendered = 20m }, default);

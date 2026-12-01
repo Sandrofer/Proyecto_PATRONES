@@ -11,11 +11,12 @@ public class PendingSaleAndLookupTests
     const string FirstId = "1710034065";
     const string SecondId = "0102030400";
 
-    static CheckoutUseCase CheckoutWithOneProduct(IPosApi api)
+    static (CheckoutUseCase Checkout, SaleDraft Sale) CheckoutWithOneProduct(IPosApi api)
     {
-        var checkout = new CheckoutUseCase(api);
-        checkout.Cart.Add(new CartProduct(1, "Café", null, 2.5m, 15m, false));
-        return checkout;
+        var sale = new SaleDraft();
+        sale.Cart.Add(new CartProduct(1, "Café", null, 2.5m, 15m, false));
+        sale.ChooseExactAmount();
+        return (TestCheckout.For(sale, api), sale);
     }
 
     static IPosApi ApiAnswering(ApiResult<SaleRegistrationDto> answer)
@@ -36,14 +37,14 @@ public class PendingSaleAndLookupTests
     [InlineData(503)]
     public async Task The_key_is_kept_when_the_answer_does_not_confirm_anything(int? status)
     {
-        var checkout = CheckoutWithOneProduct(ApiAnswering(
+        var (checkout, sale) = CheckoutWithOneProduct(ApiAnswering(
             ApiResult<SaleRegistrationDto>.Fail("error", statusCode: status)));
 
         var result = await checkout.ConfirmAsync(1);
 
         Assert.True(result.Uncertain);
         Assert.NotNull(checkout.PendingOperation);
-        Assert.False(checkout.Cart.IsEmpty);
+        Assert.False(sale.Cart.IsEmpty);
     }
 
     [Theory]
@@ -53,7 +54,7 @@ public class PendingSaleAndLookupTests
     [InlineData(422)]
     public async Task A_definitive_rejection_releases_the_key(int status)
     {
-        var checkout = CheckoutWithOneProduct(ApiAnswering(
+        var (checkout, sale) = CheckoutWithOneProduct(ApiAnswering(
             ApiResult<SaleRegistrationDto>.Fail("rechazada", statusCode: status)));
 
         var result = await checkout.ConfirmAsync(1);
@@ -66,7 +67,7 @@ public class PendingSaleAndLookupTests
     [Fact]
     public async Task A_sale_without_an_Odoo_order_is_never_shown_as_successful()
     {
-        var checkout = CheckoutWithOneProduct(ApiAnswering(ApiResult<SaleRegistrationDto>.Ok(
+        var (checkout, sale) = CheckoutWithOneProduct(ApiAnswering(ApiResult<SaleRegistrationDto>.Ok(
             new SaleRegistrationDto(SaleRegistrationOutcome.Registered, "ok", null, null, null, null))));
 
         var result = await checkout.ConfirmAsync(1);
@@ -82,8 +83,8 @@ public class PendingSaleAndLookupTests
         var slow = new TaskCompletionSource<ApiResult<CustomerDto>>();
         api.FindCustomerAsync(FirstId).Returns(slow.Task);
         api.FindCustomerAsync(SecondId).Returns(ApiResult<CustomerDto>.Ok(new CustomerDto(2, SecondId, "Luis Mora")));
-        var checkout = new CheckoutUseCase(api);
-        var lookup = new CustomerLookupUseCase(api, checkout);
+        var sale = new SaleDraft();
+        var lookup = new CustomerLookupUseCase(api, sale);
 
         var first = lookup.ChangeIdentificationAsync(FirstId);
         var second = await lookup.ChangeIdentificationAsync(SecondId);
@@ -91,7 +92,7 @@ public class PendingSaleAndLookupTests
 
         Assert.Equal(CustomerLookupStatus.Found, second);
         Assert.Equal(CustomerLookupStatus.Outdated, await first);
-        Assert.Equal("Luis Mora", checkout.CustomerName);
+        Assert.Equal("Luis Mora", sale.CustomerName);
     }
 
     [Fact]
@@ -99,14 +100,14 @@ public class PendingSaleAndLookupTests
     {
         var api = Substitute.For<IPosApi>();
         api.FindCustomerAsync(FirstId).Returns(ApiResult<CustomerDto>.Ok(new CustomerDto(1, FirstId, "Ana Pérez")));
-        var checkout = new CheckoutUseCase(api);
-        var lookup = new CustomerLookupUseCase(api, checkout);
+        var sale = new SaleDraft();
+        var lookup = new CustomerLookupUseCase(api, sale);
         await lookup.ChangeIdentificationAsync(FirstId);
 
         var status = await lookup.ChangeIdentificationAsync(FirstId[..9]);
 
         Assert.Equal(CustomerLookupStatus.NotSearched, status);
-        Assert.Equal("", checkout.CustomerName);
+        Assert.Equal("", sale.CustomerName);
     }
 
     [Theory]

@@ -88,8 +88,10 @@ public class ApiErrorAndCheckoutTests
         api.RegisterSaleAsync(Arg.Do<Guid>(keys.Add), Arg.Any<SaleRequest>()).Returns(
             ApiResult<SaleRegistrationDto>.Fail("No se pudo conectar con el servidor del POS."),
             ApiResult<SaleRegistrationDto>.Ok(new SaleRegistrationDto(SaleRegistrationOutcome.Registered, "ok", 5, "Shop/0005", "paid", 10m)));
-        var checkout = new CheckoutUseCase(api);
-        checkout.Cart.Add(new CartProduct(1, "Café", null, 2.5m, 15m, false));
+        var sale = new SaleDraft();
+        var checkout = TestCheckout.For(sale, api);
+        sale.Cart.Add(new CartProduct(1, "Café", null, 2.5m, 15m, false));
+        sale.ChooseExactAmount();
 
         var first = await checkout.ConfirmAsync(1);
         var second = await checkout.ConfirmAsync(1);
@@ -98,7 +100,7 @@ public class ApiErrorAndCheckoutTests
         Assert.True(second.Success);
         Assert.Equal(keys[0], keys[1]);
         Assert.Null(checkout.PendingOperation);
-        Assert.True(checkout.Cart.IsEmpty);
+        Assert.True(sale.Cart.IsEmpty);
     }
 
     [Fact]
@@ -106,7 +108,7 @@ public class ApiErrorAndCheckoutTests
     {
         var api = Substitute.For<IPosApi>();
 
-        var result = await new CheckoutUseCase(api).ConfirmAsync(1);
+        var result = await TestCheckout.For(new SaleDraft(), api).ConfirmAsync(1);
 
         Assert.False(result.Success);
         await api.DidNotReceiveWithAnyArgs().RegisterSaleAsync(default, default!);

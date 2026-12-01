@@ -9,9 +9,9 @@ using Pos.Infrastructure.Odoo;
 
 namespace Pos.UnitTests.Infrastructure;
 
-// Pruebas de contrato del adaptador de Odoo: comprueban las solicitudes JSON-2 que envía
+// Pruebas de contrato de los adaptadores de Odoo: comprueban las solicitudes JSON-2 que envía
 // y cómo lee las respuestas de Odoo, sin necesidad de un Odoo en ejecución.
-public class OdooPosGatewayTests
+public class OdooGatewayContractTests
 {
     sealed class FakeOdoo(Func<string, JsonNode?, string> respond) : HttpMessageHandler
     {
@@ -29,11 +29,25 @@ public class OdooPosGatewayTests
         }
     }
 
-    static OdooPosGateway Gateway(HttpMessageHandler handler)
+    static readonly IOptions<OdooOptions> Settings =
+        Options.Create(new OdooOptions { ApiKey = "k", Database = "pos", PosConfigId = 1 });
+
+    static OdooJson2Client Client(HttpMessageHandler handler) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("http://odoo.test/") }, Settings,
+            NullLogger<OdooJson2Client>.Instance);
+
+    static OdooCatalogGateway Catalog(HttpMessageHandler handler) => new(Client(handler));
+
+    static OdooSaleRegistry Registry(HttpMessageHandler handler)
     {
-        var options = Options.Create(new OdooOptions { ApiKey = "k", Database = "pos", PosConfigId = 1 });
-        var http = new HttpClient(handler) { BaseAddress = new Uri("http://odoo.test/") };
-        return new OdooPosGateway(new OdooJson2Client(http, options, NullLogger<OdooJson2Client>.Instance), options);
+        var odoo = Client(handler);
+        return new OdooSaleRegistry(odoo, new OdooCustomerGateway(odoo));
+    }
+
+    static OdooSalesHistoryGateway History(HttpMessageHandler handler)
+    {
+        var odoo = Client(handler);
+        return new OdooSalesHistoryGateway(odoo, new OdooCompanyReader(odoo), Settings);
     }
 
     const string ProductRow = """
@@ -49,7 +63,7 @@ public class OdooPosGatewayTests
         var odoo = new FakeOdoo((path, _) =>
             path.Contains("search_count") ? "21" : path.Contains("account.tax") ? TaxRow : ProductRow);
 
-        var page = await Gateway(odoo).SearchProductsAsync("caf", null, new PageRequest(2, 20), default);
+        var page = await Catalog(odoo).SearchProductsAsync("caf", null, new PageRequest(2, 20), default);
 
         string domain = odoo.Calls[0].Body!["domain"]!.ToJsonString();
         Assert.Contains("\"ilike\",\"caf\"", domain);
@@ -70,7 +84,7 @@ public class OdooPosGatewayTests
         var odoo = new FakeOdoo((path, _) => path.Contains("search_count") ? "1" : path.Contains("account.tax") ? "[]" :
             """[{"id":9,"name":"Agua","default_code":false,"lst_price":1,"taxes_id":[],"available_in_pos":true,"sale_ok":true,"is_storable":false,"qty_available":0,"image_128":false}]""");
 
-        var p = Assert.Single((await Gateway(odoo).SearchProductsAsync(null, null, new PageRequest(1, 20), default)).Items);
+        var p = Assert.Single((await Catalog(odoo).SearchProductsAsync(null, null, new PageRequest(1, 20), default)).Items);
 
         Assert.Null(p.Code);
         Assert.Null(p.ImageBase64);
@@ -82,7 +96,7 @@ public class OdooPosGatewayTests
     {
         var odoo = new FakeOdoo((path, _) => path.Contains("search_count") ? "0" : "[]");
 
-        await Gateway(odoo).GetOrdersAsync(new SalesFilter(8, "12", "consumidor"), new PageRequest(1, 10), default);
+        await History(odoo).GetOrdersAsync(new SalesFilter(8, "12", "consumidor"), new PageRequest(1, 10), default);
 
         // El conteo y la lectura usan exactamente el mismo dominio.
         string domain = odoo.Calls[0].Body!["domain"]!.ToJsonString();
@@ -96,7 +110,7 @@ public class OdooPosGatewayTests
     {
         var odoo = new FakeOdoo((_, _) => "[]");
 
-        Assert.Null(await Gateway(odoo).GetOrderAsync(40, 8, default));
+        Assert.Null(await History(odoo).GetOrderAsync(40, 8, default));
 
         Assert.Contains("[\"user_id\",\"=\",8]", odoo.Calls.Single().Body!["domain"]!.ToJsonString());
     }
@@ -106,7 +120,7 @@ public class OdooPosGatewayTests
     {
         var odoo = new FakeOdoo((_, _) => """[{"id":4,"name":"Shop/0004","state":"draft","amount_total":5}]""");
 
-        Assert.Null(await Gateway(odoo).FindOrderByReferenceAsync(Guid.NewGuid(), default));
+        Assert.Null(await Registry(odoo).FindOrderByReferenceAsync(Guid.NewGuid(), default));
     }
 
     [Fact]
@@ -116,6 +130,6 @@ public class OdooPosGatewayTests
             ? """[{"id":1,"name":"Fijo","amount":1,"amount_type":"fixed","price_include":false}]"""
             : ProductRow);
 
-        await Assert.ThrowsAsync<ExternalServiceRejectedException>(() => Gateway(odoo).GetProductsAsync([3], default));
+        await Assert.ThrowsAsync<ExternalServiceRejectedException>(() => Catalog(odoo).GetProductsAsync([3], default));
     }
 }

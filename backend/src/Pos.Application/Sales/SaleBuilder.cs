@@ -10,7 +10,7 @@ namespace Pos.Application.Sales;
 // Construye el agregado Sale a partir de una solicitud usando precios y disponibilidad
 // leídos de Odoo. Lo comparten los casos de uso de cotizar y de registrar, para que
 // ambos apliquen exactamente las mismas reglas.
-public sealed class SaleBuilder(IPosGateway gateway, IDiscountPolicyCatalog discountPolicies)
+public sealed class SaleBuilder(ICatalogGateway catalog, IPosSessionGateway posSettings, IDiscountPolicyCatalog discountPolicies)
 {
     public async Task<Sale> BuildAsync(Guid reference, SaleRequest request, CancellationToken ct)
     {
@@ -19,8 +19,8 @@ public sealed class SaleBuilder(IPosGateway gateway, IDiscountPolicyCatalog disc
 
         // Se leen de Odoo los productos pedidos (precios e impuestos reales) y el redondeo de impuestos.
         var productIds = request.Lines.Select(l => l.ProductId).Distinct().ToList();
-        var products = (await gateway.GetProductsAsync(productIds, ct)).ToDictionary(p => p.Id);
-        var taxRounding = await gateway.GetTaxRoundingModeAsync(ct);
+        var products = (await catalog.GetProductsAsync(productIds, ct)).ToDictionary(p => p.Id);
+        var taxRounding = await posSettings.GetTaxRoundingModeAsync(ct);
 
         // Si algún producto no existe en Odoo, la venta se rechaza.
         var missing = productIds.Where(id => !products.ContainsKey(id)).ToList();

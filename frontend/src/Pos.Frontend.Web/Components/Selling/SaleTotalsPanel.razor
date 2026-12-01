@@ -1,0 +1,29 @@
+@* Totales: se muestran los verificados por la API, o los provisionales calculados en el navegador. *@
+@{
+    decimal discount = Quote?.DiscountPercent ?? Draft.ProvisionalDiscountPercent;
+    var provisional = Draft.Cart.CalculateTotals(discount);
+}
+<div class="totals">
+    <div><span>Subtotal</span><span>@Ui.Money(Quote?.AmountUntaxed ?? provisional.Untaxed)</span></div>
+    <div><span>IVA</span><span>@Ui.Money(Quote?.AmountTax ?? provisional.Tax)</span></div>
+    @if (discount > 0)
+    {
+        <div class="discount"><span>Descuento aplicado</span><span>@discount.ToString("0.##") %</span></div>
+    }
+    <div class="grand">
+        <span>Total <small class="@(Quote is null ? "tag" : "tag ok")">@(Quote is null ? "provisional" : "verificado")</small></span>
+        <span>@Ui.Money(Quote?.AmountTotal ?? provisional.Total)</span>
+    </div>
+    @if (ShowChange && Draft.AmountTendered is decimal received)
+    {
+        <div><span>Recibido</span><span>@Ui.Money(received)</span></div>
+        <div class="change"><span>Vuelto</span><span>@Ui.Money(Draft.Change)</span></div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SaleDraft Draft { get; set; } = default!;
+    [Parameter] public SaleQuoteDto? Quote { get; set; }
+    // Muestra lo recibido y el vuelto (pago en efectivo con un monto válido).
+    [Parameter] public bool ShowChange { get; set; }
+}

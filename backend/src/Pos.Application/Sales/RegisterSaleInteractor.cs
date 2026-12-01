@@ -9,7 +9,8 @@ namespace Pos.Application.Sales;
 // Garantías: nunca se informa éxito sin la confirmación de Odoo (RN-07)
 // y una solicitud repetida nunca crea una segunda orden (RN-08).
 public sealed class RegisterSaleInteractor(
-    IPosGateway gateway,
+    ISaleRegistry registry,
+    IPosSessionGateway sessions,
     SaleBuilder saleBuilder,
     IIdempotencyStore idempotencyStore,
     ICurrentOperator currentOperator) : IRegisterSaleInputPort
@@ -52,13 +53,13 @@ public sealed class RegisterSaleInteractor(
     {
         // Un intento anterior (quizá incierto, quizá antes de un reinicio) pudo
         // haber creado ya la orden: Odoo es la fuente de la verdad.
-        var existing = await gateway.FindOrderByReferenceAsync(reference, ct);
+        var existing = await registry.FindOrderByReferenceAsync(reference, ct);
         if (existing is not null)
             return Registered(existing, SaleRegistrationOutcome.AlreadyRegistered,
                 "La venta ya estaba registrada en Odoo; no se creó otra.");
 
         // Debe haber una sesión de caja abierta.
-        var session = await gateway.GetActiveSessionAsync(ct);
+        var session = await sessions.GetActiveSessionAsync(ct);
         if (session is null || !session.IsOpen)
             throw ValidationException.For("session",
                 "No hay una sesión POS abierta en Odoo. Abra una sesión antes de vender.");
@@ -100,7 +101,7 @@ public sealed class RegisterSaleInteractor(
 
         try
         {
-            var order = await gateway.SubmitPaidOrderAsync(submission, ct);
+            var order = await registry.SubmitPaidOrderAsync(submission, ct);
             return Registered(order, SaleRegistrationOutcome.Registered, "Venta y pago registrados en Odoo.");
         }
         catch (ExternalServiceUnavailableException)
@@ -116,7 +117,7 @@ public sealed class RegisterSaleInteractor(
     {
         try
         {
-            var order = await gateway.FindOrderByReferenceAsync(reference, ct);
+            var order = await registry.FindOrderByReferenceAsync(reference, ct);
             if (order is not null)
                 return Registered(order, SaleRegistrationOutcome.Registered,
                     "Venta y pago registrados en Odoo (confirmado después de un fallo de comunicación).");

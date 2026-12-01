@@ -4,11 +4,11 @@ using Pos.Shared;
 namespace Pos.Application.Catalog;
 
 // Devuelve la sesión de caja abierta con sus métodos de pago, o 404 si no hay.
-public sealed class GetActiveSessionInteractor(IPosGateway gateway) : IGetActiveSessionInputPort
+public sealed class GetActiveSessionInteractor(IPosSessionGateway sessions) : IGetActiveSessionInputPort
 {
     public async Task<PosSessionDto> HandleAsync(CancellationToken ct)
     {
-        var session = await gateway.GetActiveSessionAsync(ct);
+        var session = await sessions.GetActiveSessionAsync(ct);
         if (session is null || !session.IsOpen)
             throw new NotFoundException("No hay una sesión POS abierta en Odoo.");
 

@@ -12,7 +12,7 @@ public class SystemStatusTests
     [Fact]
     public async Task Reports_Odoo_down_without_failing()
     {
-        var gateway = Substitute.For<IPosGateway>();
+        var gateway = Substitute.For<IPosSessionGateway>();
         gateway.GetActiveSessionAsync(default).ThrowsAsyncForAnyArgs(new ExternalServiceUnavailableException("No se pudo comunicar con Odoo."));
 
         var status = await new GetSystemStatusInteractor(gateway).HandleAsync(default);
@@ -24,7 +24,7 @@ public class SystemStatusTests
     [Fact]
     public async Task Reports_a_closed_cash_session()
     {
-        var gateway = Substitute.For<IPosGateway>();
+        var gateway = Substitute.For<IPosSessionGateway>();
         gateway.GetActiveSessionAsync(default).ReturnsForAnyArgs((PosSession?)null);
 
         var status = await new GetSystemStatusInteractor(gateway).HandleAsync(default);

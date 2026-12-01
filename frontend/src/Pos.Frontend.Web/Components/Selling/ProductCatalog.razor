@@ -1,0 +1,161 @@
+@* Catálogo de productos: filtros, tarjetas y paginación. Avisa cuando el cajero toca un producto. *@
+@inject IPosApi Api
+@inject IAuthSession Auth
+@implements IDisposable
+
+<section class="panel catalog">
+    <header class="panel-head">
+        <div>
+            <h2>Productos</h2>
+            <p class="muted small">Precios e impuestos vienen de Odoo</p>
+        </div>
+        @* Insignia con la sesión de caja abierta, o el error si no se pudo leer. *@
+        @if (Session is not null)
+        {
+            <span class="badge ok"><span class="dot"></span> @Session.Name</span>
+        }
+        else if (SessionError is not null)
+        {
+            <span class="badge error"><span class="dot"></span> @SessionError</span>
+        }
+    </header>
+
+    @* Dos filtros de búsqueda dinámica: por nombre y por código. Se consulta a Odoo mientras se escribe. *@
+    <div class="filter-row">
+        <div class="search">
+            <Icon Name="search" Class="search-icon" />
+            <input value="@searchName" data-filter="search" maxlength="@InputRules.MaxSearchLength" placeholder="Nombre del producto…"
+                   class="@(NameFilterError is null ? "" : "invalid")" aria-label="Buscar por nombre"
+                   @oninput="e => OnFilterInput(e.Value?.ToString(), true)" />
+        </div>
+        <div class="search">
+            <Icon Name="search" Class="search-icon" />
+            <input value="@searchCode" data-filter="code" maxlength="@InputRules.MaxCodeLength" placeholder="Código…"
+                   class="@(CodeFilterError is null ? "" : "invalid")" aria-label="Buscar por código"
+                   @oninput="e => OnFilterInput(e.Value?.ToString(), false)" />
+        </div>
+        @if (!string.IsNullOrEmpty(searchName) || !string.IsNullOrEmpty(searchCode))
+        {
+            <button type="button" class="btn" @onclick="ClearFiltersAsync">Limpiar</button>
+        }
+    </div>
+
+    <Alert Message="@(NameFilterError ?? CodeFilterError)" Kind="warn" />
+    <Alert Message="@catalogError" />
+
+    @* Mientras se busca: tarjetas de carga. Si no hay resultados: mensaje. Si hay: la cuadrícula de productos. *@
+    @if (searching)
+    {
+        <div class="product-grid">
+            @for (int i = 0; i < 4; i++)
+            {
+                <div class="product-card skeleton"></div>
+            }
+        </div>
+    }
+    else if (products.Count == 0)
+    {
+        <div class="empty"><Icon Name="search" Size="32" /><p>No hay productos que coincidan.</p></div>
+    }
+    else
+    {
+        <div class="product-grid">
+            @foreach (var p in products)
+            {
+                <ProductCard @key="p.Id" Product="p" Draft="Draft" Locked="Locked" OnAdd="OnAdd" />
+            }
+        </div>
+    }
+    <Pager Page="page" TotalPages="totalPages" Disabled="searching" OnPageChange="GoToPageAsync" />
+</section>
+
+@code {
+    // La venta en preparación: indica cuántas unidades de cada producto hay en el carrito.
+    [Parameter, EditorRequired] public SaleDraft Draft { get; set; } = default!;
+    // Bloquea las tarjetas mientras se cobra.
+    [Parameter] public bool Locked { get; set; }
+    // Sesión de caja abierta, o el motivo por el que no se pudo leer.
+    [Parameter] public PosSessionDto? Session { get; set; }
+    [Parameter] public string? SessionError { get; set; }
+    // El cajero tocó un producto.
+    [Parameter] public EventCallback<ProductDto> OnAdd { get; set; }
+
+    // Texto de los filtros de búsqueda (nombre y código).
+    string? searchName, searchCode, catalogError;
+    bool searching;
+    List<ProductDto> products = [];
+    // Página del catálogo que se muestra y cuántas hay.
+    int page = 1, totalPages = 1;
+
+    // Búsqueda dinámica: espera una pausa tras la última tecla y entonces consulta.
+    // Una respuesta tardía de un texto viejo nunca pisa la lista del texto actual.
+    readonly Debouncer debouncer = new();
+    int searchVersion;
+
+    // Errores de validación de cada filtro de búsqueda.
+    string? NameFilterError => InputRules.ValidateSearch(searchName);
+    string? CodeFilterError => InputRules.ValidateProductCode(searchCode);
+
+    protected override Task OnInitializedAsync() => Auth.IsAuthenticated ? SearchAsync() : Task.CompletedTask;
+
+    // Vuelve a consultar la página actual (por ejemplo, tras una venta cambia el stock).
+    public async Task RefreshAsync()
+    {
+        await SearchAsync();
+        StateHasChanged();
+    }
+
+    // Reintenta la carga si todavía no hay productos (por ejemplo, cuando Odoo regresa).
+    public Task ReloadIfEmptyAsync() => products.Count == 0 ? RefreshAsync() : Task.CompletedTask;
+
+    // Se escribió en un filtro: guarda el texto y programa la búsqueda desde la primera página.
+    async Task OnFilterInput(string? text, bool isName)
+    {
+        if (isName) searchName = text; else searchCode = text;
+        if (!await debouncer.WaitAsync())
+            return;
+        page = 1;
+        await SearchAsync();
+    }
+
+    // Borra ambos filtros y vuelve a listar todos los productos.
+    async Task ClearFiltersAsync()
+    {
+        debouncer.Cancel();
+        searchName = searchCode = null;
+        page = 1;
+        await SearchAsync();
+    }
+
+    // Muestra otra página del catálogo.
+    async Task GoToPageAsync(int target)
+    {
+        page = target;
+        await SearchAsync();
+    }
+
+    // Consulta los productos a la API con los filtros y la página actuales.
+    async Task SearchAsync()
+    {
+        // Un filtro inválido muestra su aviso y no consulta.
+        if (NameFilterError is not null || CodeFilterError is not null)
+            return;
+        int version = ++searchVersion;
+        searching = true;
+        var result = await Api.SearchProductsAsync(searchName?.Trim(), searchCode?.Trim(), page);
+        if (version != searchVersion)
+            return;
+        totalPages = result.Value?.TotalPages ?? 1;
+        // Si el catálogo se redujo y la página ya no existe, se muestra la última.
+        if (result.IsSuccess && page > totalPages)
+        {
+            await GoToPageAsync(totalPages);
+            return;
+        }
+        products = result.Value?.Items.ToList() ?? [];
+        catalogError = result.IsSuccess ? null : result.Error;
+        searching = false;
+    }
+
+    public void Dispose() => debouncer.Dispose();
+}

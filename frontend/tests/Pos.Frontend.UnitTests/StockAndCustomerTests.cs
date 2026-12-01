@@ -58,19 +58,19 @@ public class CheckoutCustomerTests
     [Fact]
     public void Without_customer_the_request_is_consumidor_final()
     {
-        var checkout = new CheckoutUseCase(Substitute.For<IPosApi>());
-        Assert.Null(checkout.BuildRequest(1).Customer);
-        Assert.Null(checkout.ValidateCustomer());
+        var sale = new SaleDraft();
+        Assert.Null(sale.ToRequest(1).Customer);
+        Assert.Null(CustomerRules.Validate(sale));
     }
 
     [Fact]
     public async Task Invalid_cedula_blocks_the_sale_before_calling_the_API()
     {
         var api = Substitute.For<IPosApi>();
-        var checkout = new CheckoutUseCase(api) { CustomerIdentification = "1234567890", CustomerName = "Juan Pérez" };
-        checkout.Cart.Add(new CartProduct(1, "Café", null, 1.5m, 15m, false));
+        var sale = new SaleDraft { CustomerIdentification = "1234567890", CustomerName = "Juan Pérez" };
+        sale.Cart.Add(new CartProduct(1, "Café", null, 1.5m, 15m, false));
 
-        var result = await checkout.ConfirmAsync(1);
+        var result = await TestCheckout.For(sale, api).ConfirmAsync(1);
 
         Assert.False(result.Success);
         Assert.Contains("cédula", result.Message);
@@ -80,13 +80,13 @@ public class CheckoutCustomerTests
     [Fact]
     public void Valid_customer_is_sent_to_the_API()
     {
-        var checkout = new CheckoutUseCase(Substitute.For<IPosApi>())
+        var sale = new SaleDraft
         {
             CustomerIdentification = " 1710034065 ",
             CustomerName = " Ana Torres "
         };
 
-        Assert.Equal(new SaleCustomerRequest("1710034065", "Ana Torres"), checkout.BuildRequest(1).Customer);
+        Assert.Equal(new SaleCustomerRequest("1710034065", "Ana Torres"), sale.ToRequest(1).Customer);
     }
 }
 

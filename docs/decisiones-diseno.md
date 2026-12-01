@@ -33,7 +33,7 @@ decimal? MinimumAmount => null;          // VolumeDiscountPolicy: 100
 bool RequiresIdentifiedCustomer => false; // StudentDiscountPolicy: true
 ```
 
-`GET /api/discount-policies` los publica en `DiscountPolicyDto` y `CheckoutUseCase.ValidateDiscount()`
+`GET /api/discount-policies` los publica en `DiscountPolicyDto` y `DiscountRules.Validate`
 los aplica de forma genérica: avisa al instante, no aplica el descuento al total provisional y
 deshabilita *Verificar* y *Cobrar*. La regla autoritativa sigue en el dominio (`Evaluate` +
 `DiscountContext.HasIdentifiedCustomer`): el navegador solo adelanta el mensaje (RF-08).
@@ -44,7 +44,7 @@ deshabilita *Verificar* y *Cobrar*. La regla autoritativa sigue en el dominio (`
   validarían en la API; el mensaje llegaría al verificar, igual de claro pero más tarde.
 
 **Código.** `Pos.Domain/Discounts/` (`IDiscountPolicy.cs` y una clase por política), `Pos.Application/Discounts/DiscountPolicyCatalog.cs`,
-registro en `Pos.Infrastructure/DependencyContainer.cs`, `frontend/.../UseCases.cs` (`ValidateDiscount`).
+registro en `Pos.Infrastructure/DependencyContainer.cs`, `frontend/.../Checkout/DiscountRules.cs`.
 
 **Prueba.** `DiscountExtensibilityTests.P10_A_new_policy_works_without_changing_existing_components`
 (agrega `EmployeeDiscountPolicy` sin modificar nada más), `SaleTests` (rechazo con mensaje claro),
@@ -62,7 +62,7 @@ se mezcla con las reglas, el código es intesteable y cualquier cambio de Odoo r
 **Alternativas.**
 1. Llamar a Odoo desde los endpoints: rápido, pero mezcla HTTP, reglas y formato de Odoo.
 2. Acceder a PostgreSQL de Odoo: **prohibido** por el enunciado y salta las reglas de Odoo.
-3. **Puerto `IPosGateway` en Application + adaptador `OdooPosGateway` en Infrastructure.**
+3. **Puertos pequeños en Application (`ICatalogGateway`, `IPosSessionGateway`, `ISaleRegistry`, `ISalesHistoryGateway`, `ICustomerGateway`) + un adaptador de Odoo por puerto en Infrastructure.**
 
 **Elección.** Gateway/Adapter (Fowler, GoF Adapter) con inversión de dependencias (DIP):
 Application define qué necesita; Infrastructure lo traduce a Odoo. `OdooJson2Client` encapsula
@@ -84,9 +84,9 @@ contraseña con Odoo (`/web/session/authenticate`, sin guardar cookies) y compru
 (Odoo es el sistema central) y cada pedido queda con el `user_id` del cajero. Se cambió desde una
 lista local de cajeros sin tocar Domain ni las reglas de venta: solo el adaptador.
 
-**Código.** `Pos.Application/Ports/IPosGateway.cs`, `Pos.Infrastructure/Odoo/OdooPosGateway.cs`, `OdooJson2Client.cs`, `OdooOperatorDirectory.cs`.
+**Código.** `Pos.Application/Ports/`, `Pos.Infrastructure/Odoo/` (un `Odoo*Gateway` por puerto, `OdooSaleRegistry`), `OdooJson2Client.cs`, `OdooOperatorDirectory.cs`.
 
-**Prueba.** `OdooPosGatewayTests` y `OdooOperatorDirectoryTests` (contrato con Odoo simulado), `LoginTests`, `Pos.IntegrationTests` (P09 real).
+**Prueba.** `OdooGatewayContractTests` y `OdooOperatorDirectoryTests` (contrato con Odoo simulado), `LoginTests`, `Pos.IntegrationTests` (P09 real).
 
 ---
 
@@ -100,7 +100,7 @@ ventas, y si Odoo no responde no se puede afirmar que se cobró.
 2. Tabla propia de ventas en .NET: duplica datos de Odoo y no sobrevive a fallos entre ambos.
 3. **Clave de idempotencia por operación, usada como `uuid` de la orden en Odoo.**
 
-**Elección.** El frontend genera un GUID por venta (`CheckoutUseCase`) y lo conserva hasta una
+**Elección.** El frontend genera un GUID por venta (`SaleSubmitter`) y lo conserva hasta una
 respuesta definitiva. La API: (a) bloquea en memoria la clave mientras se procesa (409 si llega
 otra igual), (b) **antes de crear, busca en Odoo una orden con ese `uuid`**, (c) si hay timeout,
 vuelve a consultar a Odoo y, si sigue sin saber, responde **202 "incierto"** en lugar de éxito.
@@ -111,7 +111,7 @@ Odoo 20 refuerza la garantía con la restricción `unique(uuid)` en `pos.order`.
 comparte entre varias instancias de la API (suficiente para una caja; se podría pasar a Redis).
 
 **Código.** `RegisterSaleInteractor.cs`, `InMemoryIdempotencyStore.cs`, `Endpoints.cs`
-(cabecera `Idempotency-Key`), `frontend/.../UseCases.cs` (`CheckoutUseCase`).
+(cabecera `Idempotency-Key`), `frontend/.../Checkout/SaleSubmitter.cs`.
 
 **Prueba.** `RegisterSaleInteractorTests` P05/P06 (timeout, rechazo, repetición, concurrencia,
 reinicio), `ApiErrorAndCheckoutTests` (misma clave tras fallo de red) y verificación manual
@@ -160,7 +160,8 @@ tipeo (500 en vez de 5,00) no debe llegar a Odoo como un vuelto de $497.
 2. Calcular el vuelto solo en el navegador: Odoo no sabría cuánto entró a caja.
 3. **Objeto de valor `CashTender`**: solo se puede crear con montos válidos y calcula el vuelto.
 
-**Elección.** `CashTender.Create(total, recibido)`: recibido opcional (vacío = monto exacto),
+**Elección.** `CashTender.Create(total, recibido)`: en la API, sin monto significa exacto; la pantalla exige
+escribirlo o pulsar *Exacto* (`SaleRules`). La API comprueba que un monto indicado sea
 mayor que cero, con centavos, que cubra el total y con vuelto ≤ $100. Al enviar a Odoo se sigue
 **su propia convención** (leída del código de `point_of_sale`): el pago lleva el monto recibido y
 `amount_return` negativo hace que Odoo cree la línea de cambio (`is_change`). Así la orden queda
@@ -171,7 +172,7 @@ con el efectivo real. − La regla existe dos veces (dominio del backend y una c
 en `Pos.Frontend.Domain`), igual que la cédula: el navegador no referencia el dominio del backend
 por Clean Architecture; la API vuelve a validar.
 
-**Código.** `Pos.Domain/Sales/CashTender.cs`, `RegisterSaleInteractor.cs`, `OdooPosGateway.SubmitPaidOrderAsync`,
+**Código.** `Pos.Domain/Sales/CashTender.cs`, `RegisterSaleInteractor.cs`, `OdooSaleRegistry.SubmitPaidOrderAsync`,
 `Pos.Frontend.Domain/CashTender.cs`. **Prueba.** `CashTenderTests` (backend y frontend) y una venta real
 verificada en Odoo.
 
@@ -233,8 +234,8 @@ Componentes, capas y secuencia del cobro: ver [diagramas.md](diagramas.md).
 
 | Principio | Dónde |
 |---|---|
-| S — Responsabilidad única | `SaleBuilder` construye, `RegisterSaleInteractor` coordina, `OdooPosGateway` traduce, `OdooJson2Client` transporta |
+| S — Responsabilidad única | `SaleBuilder` construye, `RegisterSaleInteractor` coordina, cada adaptador `Odoo*` traduce un área, `OdooJson2Client` transporta |
 | O — Abierto/cerrado | Nuevas políticas de descuento sin modificar `Sale` ni los casos de uso (D1) |
-| L — Sustitución de Liskov | Cualquier `IDiscountPolicy` o `IPosGateway` (real o doble) es intercambiable |
+| L — Sustitución de Liskov | Cualquier `IDiscountPolicy` o puerto de Odoo (real o doble) es intercambiable |
 | I — Segregación de interfaces | Un input port por caso de uso; `IIdempotencyStore`, `ITokenIssuer`, `IOperatorDirectory` pequeños |
-| D — Inversión de dependencias | Application define `IPosGateway`, `IPosApi`…; Infrastructure los implementa |
+| D — Inversión de dependencias | Application define `ISaleRegistry`, `IPosApi`…; Infrastructure los implementa |

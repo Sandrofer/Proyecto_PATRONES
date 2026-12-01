@@ -4,7 +4,7 @@ using Pos.Shared;
 namespace Pos.Application.Sales;
 
 // Devuelve una página de las ventas que el cajero tiene permitido ver, aplicando los filtros.
-public sealed class GetSalesHistoryInteractor(IPosGateway gateway, ICurrentOperator currentOperator) : IGetSalesHistoryInputPort
+public sealed class GetSalesHistoryInteractor(ISalesHistoryGateway history, ICurrentOperator currentOperator) : IGetSalesHistoryInputPort
 {
     // Ventas por página del historial.
     public const int PageSize = 10;
@@ -20,7 +20,7 @@ public sealed class GetSalesHistoryInteractor(IPosGateway gateway, ICurrentOpera
             sellerId is null ? Clean("cashier", query.Cashier, InputRules.ValidateSearch) : null);
 
         var page = PageRequest.Of(query.Page, PageSize);
-        var orders = await gateway.GetOrdersAsync(filter, page, ct);
+        var orders = await history.GetOrdersAsync(filter, page, ct);
         return new PagedResultDto<SaleSummaryDto>(orders.Items, page.Number, page.Size, orders.TotalCount);
     }
 

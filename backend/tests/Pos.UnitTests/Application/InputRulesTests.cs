@@ -80,7 +80,7 @@ public class InputRulesTests
     [Fact]
     public async Task Api_search_rejects_special_characters_without_calling_Odoo()
     {
-        var gateway = Substitute.For<IPosGateway>();
+        var gateway = Substitute.For<ICatalogGateway>();
 
         await Assert.ThrowsAsync<ValidationException>(() =>
             new SearchProductsInteractor(gateway).HandleAsync("!\"#*", null, null, default));

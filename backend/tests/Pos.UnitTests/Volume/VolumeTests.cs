@@ -259,7 +259,7 @@ public class VolumeTests(ITestOutputHelper output)
         for (int i = 1; i <= Count; i++)
             all.Add(new CatalogProduct(i, $"Producto {i}", $"P{i:D7}", 1m, iva, true, null));
 
-        var gateway = Substitute.For<IPosGateway>();
+        var gateway = Substitute.For<ICatalogGateway>();
         gateway.SearchProductsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<PageRequest>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {

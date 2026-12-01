@@ -1,0 +1,87 @@
+@* Productos de la venta, con cantidad editable y botón para quitar. *@
+<header class="panel-head">
+    <div>
+        <h2><Icon Name="cart" /> Venta actual</h2>
+        <p class="muted small">@Draft.Cart.Lines.Count producto(s)</p>
+    </div>
+</header>
+
+@if (Draft.Cart.IsEmpty)
+{
+    <div class="empty"><Icon Name="cart" Size="32" /><p>Toque un producto para agregarlo.</p></div>
+}
+else
+{
+    <ul class="cart-lines">
+        @foreach (var line in Draft.Cart.Lines)
+        {
+            var pid = line.Product.Id;
+            var qty = line.Quantity;
+            <li>
+                <div class="cart-info">
+                    <span class="cart-name">@line.Product.Name</span>
+                    <span class="muted small">@Ui.Money(line.Product.UnitPrice) c/u</span>
+                </div>
+                <div class="stepper">
+                    <button class="icon-btn" disabled="@(Locked || qty <= 1)" aria-label="Restar"
+                            @onclick="() => Run(() => Draft.Cart.SetQuantity(pid, qty - 1))"><Icon Name="minus" Size="14" /></button>
+                    <input @key="(pid, qtyRender)" inputmode="numeric" data-filter="digits" maxlength="4" value="@qty" disabled="@Locked"
+                           @onchange="e => ChangeQuantity(pid, e.Value)" aria-label="Cantidad" />
+                    <button class="icon-btn" disabled="@(Locked || Pos.Frontend.Domain.Cart.RemainingStock(line.Product, qty) is <= 0)" aria-label="Sumar"
+                            @onclick="() => Run(() => Draft.Cart.SetQuantity(pid, qty + 1))"><Icon Name="plus" Size="14" /></button>
+                </div>
+                <span class="cart-sub">@Ui.Money(Quote?.Lines.FirstOrDefault(q => q.ProductId == pid)?.SubtotalWithTax ?? line.Subtotal)</span>
+                <button class="icon-btn danger" disabled="@Locked" @onclick="() => OnRemoveRequested.InvokeAsync(line)" aria-label="Quitar"><Icon Name="trash" Size="15" /></button>
+            </li>
+        }
+    </ul>
+}
+<Alert Message="@error" />
+
+@code {
+    [Parameter, EditorRequired] public SaleDraft Draft { get; set; } = default!;
+    [Parameter] public bool Locked { get; set; }
+    // Cotización verificada: si existe, sus subtotales reemplazan a los provisionales.
+    [Parameter] public SaleQuoteDto? Quote { get; set; }
+    // El cajero pidió quitar una línea (la pantalla pide confirmación).
+    [Parameter] public EventCallback<Pos.Frontend.Domain.CartLine> OnRemoveRequested { get; set; }
+
+    // Motivo por el que se rechazó el último cambio del carrito.
+    string? error;
+    // Se incrementa para obligar a redibujar los campos de cantidad.
+    int qtyRender;
+
+    // Ejecuta una acción sobre el carrito y muestra el mensaje si la regla de negocio la rechaza.
+    public void Run(Action action)
+    {
+        try
+        {
+            action();
+            error = null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            Reject(ex.Message);
+        }
+    }
+
+    public void ClearError() => error = null;
+
+    // El cajero escribió una cantidad en el carrito.
+    void ChangeQuantity(int productId, object? value)
+    {
+        if (!DecimalInput.TryParse(value?.ToString(), out var parsed) || parsed is not { } qty || qty <= 0)
+        {
+            Reject("La cantidad debe ser un número mayor que cero.");
+            return;
+        }
+        Run(() => Draft.Cart.SetQuantity(productId, qty));
+    }
+
+    // Muestra el motivo y vuelve a dibujar el campo con la cantidad real.
+    void Reject(string message)
+    {
+        error = message;
+        qtyRender++;
+    }
+}

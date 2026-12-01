@@ -7,14 +7,14 @@ namespace Pos.Application.Status;
 // para que el POS avise y bloquee el cobro antes de que el cajero lo intente
 // (RN-07: nunca un éxito falso). No lanza excepciones por fallos de Odoo:
 // "Odoo está caído" es una respuesta válida, no un error de este endpoint.
-public sealed class GetSystemStatusInteractor(IPosGateway gateway) : IGetSystemStatusInputPort
+public sealed class GetSystemStatusInteractor(IPosSessionGateway sessions) : IGetSystemStatusInputPort
 {
     public async Task<SystemStatusDto> HandleAsync(CancellationToken ct)
     {
         try
         {
             // Odoo responde: se informa si hay sesión abierta o no.
-            var session = await gateway.GetActiveSessionAsync(ct);
+            var session = await sessions.GetActiveSessionAsync(ct);
             return session is { IsOpen: true }
                 ? new SystemStatusDto(true, true, session.Name, "Odoo conectado.", DateTime.UtcNow)
                 : new SystemStatusDto(true, false, null,

@@ -17,7 +17,7 @@ public enum CustomerLookupStatus
 
 // Caso de uso: al cambiar la cédula, completar el nombre si el cliente ya existe en Odoo.
 // Una respuesta que llega tarde nunca pisa los datos de otra cédula.
-public sealed class CustomerLookupUseCase(IPosApi api, CheckoutUseCase checkout)
+public sealed class CustomerLookupUseCase(IPosApi api, SaleDraft sale)
 {
     // Número de la consulta más reciente; las anteriores quedan descartadas.
     int _latest;
@@ -28,11 +28,11 @@ public sealed class CustomerLookupUseCase(IPosApi api, CheckoutUseCase checkout)
     {
         string identification = text?.Trim() ?? "";
         int request = ++_latest;
-        checkout.CustomerIdentification = identification;
+        sale.CustomerIdentification = identification;
 
         // El nombre del cliente anterior no debe quedar unido a la cédula nueva.
-        if (_autoFilledName is not null && checkout.CustomerName == _autoFilledName)
-            checkout.CustomerName = "";
+        if (_autoFilledName is not null && sale.CustomerName == _autoFilledName)
+            sale.CustomerName = "";
         _autoFilledName = null;
 
         if (!Domain.Cedula.IsValid(identification))
@@ -41,12 +41,12 @@ public sealed class CustomerLookupUseCase(IPosApi api, CheckoutUseCase checkout)
         var result = await api.FindCustomerAsync(identification);
 
         // Se descarta si hubo otra consulta o si la venta cambió (por ejemplo, a consumidor final).
-        if (request != _latest || checkout.CustomerIdentification != identification)
+        if (request != _latest || sale.CustomerIdentification != identification)
             return CustomerLookupStatus.Outdated;
 
         if (result.Value is { } customer)
         {
-            checkout.CustomerName = _autoFilledName = customer.Name;
+            sale.CustomerName = _autoFilledName = customer.Name;
             return CustomerLookupStatus.Found;
         }
         return result.StatusCode == 404 ? CustomerLookupStatus.NotFound : CustomerLookupStatus.Failed;

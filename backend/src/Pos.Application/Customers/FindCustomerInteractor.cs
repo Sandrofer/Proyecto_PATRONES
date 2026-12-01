@@ -5,7 +5,7 @@ using Pos.Shared;
 namespace Pos.Application.Customers;
 
 // Busca un cliente en Odoo por su cédula para que el cajero no tenga que volver a escribir el nombre.
-public sealed class FindCustomerInteractor(IPosGateway gateway) : IFindCustomerInputPort
+public sealed class FindCustomerInteractor(ICustomerGateway customers) : IFindCustomerInputPort
 {
     public async Task<CustomerDto> HandleAsync(string identification, CancellationToken ct)
     {
@@ -14,7 +14,7 @@ public sealed class FindCustomerInteractor(IPosGateway gateway) : IFindCustomerI
         if (!Cedula.IsValid(id))
             throw ValidationException.For("identification", $"La cédula '{id}' no es válida.");
 
-        return await gateway.FindCustomerAsync(id, ct)
+        return await customers.FindCustomerAsync(id, ct)
             ?? throw new NotFoundException($"No hay un cliente con la cédula {id} en Odoo.");
     }
 }

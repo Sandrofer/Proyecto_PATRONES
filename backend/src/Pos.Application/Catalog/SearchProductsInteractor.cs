@@ -5,7 +5,7 @@ using Pos.Shared;
 namespace Pos.Application.Catalog;
 
 // Busca productos en Odoo por nombre y/o código, validando antes los textos.
-public sealed class SearchProductsInteractor(IPosGateway gateway) : ISearchProductsInputPort
+public sealed class SearchProductsInteractor(ICatalogGateway catalog) : ISearchProductsInputPort
 {
     // Productos por página del catálogo.
     public const int PageSize = 20;
@@ -22,7 +22,7 @@ public sealed class SearchProductsInteractor(IPosGateway gateway) : ISearchProdu
 
         // Un filtro vacío se trata como "sin filtro" (null).
         var request = PageRequest.Of(page, PageSize);
-        var products = await gateway.SearchProductsAsync(
+        var products = await catalog.SearchProductsAsync(
             string.IsNullOrEmpty(nameTerm) ? null : nameTerm,
             string.IsNullOrEmpty(codeTerm) ? null : codeTerm, request, ct);
         return new PagedResultDto<ProductDto>(

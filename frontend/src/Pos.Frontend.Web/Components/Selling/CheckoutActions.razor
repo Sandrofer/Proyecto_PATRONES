@@ -1,0 +1,44 @@
+@* Pie fijo del carrito: el aviso del cobro y los botones siempre quedan a la vista. *@
+<div class="cart-footer">
+    <Alert Message="@Message" Kind="@Kind" />
+
+    @* Verificar y cobrar; si quedó un cobro pendiente, solo descartar o reintentar. *@
+    <div class="actions">
+        @if (HasPendingSale)
+        {
+            <button class="btn" disabled="@Busy" @onclick="OnDiscard">Descartar</button>
+            <button class="btn primary" disabled="@Busy" @onclick="OnConfirm"><Icon Name="refresh" /> Reintentar</button>
+        }
+        else
+        {
+            <button class="btn" disabled="@(Busy || QuoteBlockingError is not null)" title="@QuoteBlockingError" @onclick="OnQuote">Verificar total</button>
+            <button class="btn primary big" disabled="@(Busy || !HasSession || BlockingError is not null)" title="@BlockingError" @onclick="OnConfirm">
+                @if (Busy)
+                {
+                    <span class="spinner"></span> <span>Registrando…</span>
+                }
+                else
+                {
+                    <Icon Name="check" /> <span>Cobrar @Ui.Money(Total)</span>
+                }
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    // Mensaje del último intento de cobro y su tipo: ok, warn o error.
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string Kind { get; set; } = "error";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool HasPendingSale { get; set; }
+    [Parameter] public bool HasSession { get; set; }
+    // Motivo por el que todavía no se puede cobrar, o null.
+    [Parameter] public string? BlockingError { get; set; }
+    // Motivo por el que todavía no se puede verificar el total, o null.
+    [Parameter] public string? QuoteBlockingError { get; set; }
+    [Parameter] public decimal Total { get; set; }
+    [Parameter] public EventCallback OnQuote { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnDiscard { get; set; }
+}
