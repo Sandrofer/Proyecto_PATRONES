@@ -43,7 +43,7 @@ deshabilita *Verificar* y *Cobrar*. La regla autoritativa sigue en el dominio (`
 - − Las condiciones que no se pueden expresar como datos (p. ej. "solo los lunes") solo se
   validarían en la API; el mensaje llegaría al verificar, igual de claro pero más tarde.
 
-**Código.** `Pos.Domain/Discounts/DiscountPolicies.cs`, `Pos.Application/Discounts/DiscountPolicyCatalog.cs`,
+**Código.** `Pos.Domain/Discounts/` (`IDiscountPolicy.cs` y una clase por política), `Pos.Application/Discounts/DiscountPolicyCatalog.cs`,
 registro en `Pos.Infrastructure/DependencyContainer.cs`, `frontend/.../UseCases.cs` (`ValidateDiscount`).
 
 **Prueba.** `DiscountExtensibilityTests.P10_A_new_policy_works_without_changing_existing_components`
@@ -84,7 +84,7 @@ contraseña con Odoo (`/web/session/authenticate`, sin guardar cookies) y compru
 (Odoo es el sistema central) y cada pedido queda con el `user_id` del cajero. Se cambió desde una
 lista local de cajeros sin tocar Domain ni las reglas de venta: solo el adaptador.
 
-**Código.** `Pos.Application/Ports/Ports.cs`, `Pos.Infrastructure/Odoo/OdooPosGateway.cs`, `OdooJson2Client.cs`, `OdooOperatorDirectory.cs`.
+**Código.** `Pos.Application/Ports/IPosGateway.cs`, `Pos.Infrastructure/Odoo/OdooPosGateway.cs`, `OdooJson2Client.cs`, `OdooOperatorDirectory.cs`.
 
 **Prueba.** `OdooPosGatewayTests` y `OdooOperatorDirectoryTests` (contrato con Odoo simulado), `LoginTests`, `Pos.IntegrationTests` (P09 real).
 

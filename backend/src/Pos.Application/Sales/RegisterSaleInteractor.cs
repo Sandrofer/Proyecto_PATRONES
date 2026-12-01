@@ -5,12 +5,6 @@ using Pos.Shared;
 
 namespace Pos.Application.Sales;
 
-// Puerto de entrada: caso de uso "registrar una venta".
-public interface IRegisterSaleInputPort
-{
-    Task<SaleRegistrationDto> HandleAsync(Guid idempotencyKey, SaleRequest request, CancellationToken ct);
-}
-
 // Registra una venta con su pago en efectivo en Odoo.
 // Garantías: nunca se informa éxito sin la confirmación de Odoo (RN-07)
 // y una solicitud repetida nunca crea una segunda orden (RN-08).

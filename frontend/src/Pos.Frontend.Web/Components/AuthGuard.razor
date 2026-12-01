@@ -10,7 +10,8 @@
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    protected override void OnInitialized()
+    // Se revisa en cada actualización: si la sesión vence con la pantalla abierta, va al login.
+    protected override void OnParametersSet()
     {
         if (!Auth.IsAuthenticated)
             Nav.NavigateTo("login");

@@ -1,0 +1,18 @@
+@* Paginador: botones Anterior y Siguiente. Se oculta cuando todo cabe en una sola página. *@
+@if (TotalPages > 1 || Page > 1)
+{
+    <nav class="pager" aria-label="Paginación">
+        <button type="button" class="btn small" disabled="@(Disabled || Page <= 1)" @onclick="() => OnPageChange.InvokeAsync(Page - 1)">Anterior</button>
+        <span class="muted small">Página @Page de @TotalPages</span>
+        <button type="button" class="btn small" disabled="@(Disabled || Page >= TotalPages)" @onclick="() => OnPageChange.InvokeAsync(Page + 1)">Siguiente</button>
+    </nav>
+}
+
+@code {
+    [Parameter] public int Page { get; set; } = 1;
+    [Parameter] public int TotalPages { get; set; } = 1;
+    // Deshabilita los botones mientras se está consultando.
+    [Parameter] public bool Disabled { get; set; }
+    // Se llama con el número de la página elegida.
+    [Parameter] public EventCallback<int> OnPageChange { get; set; }
+}

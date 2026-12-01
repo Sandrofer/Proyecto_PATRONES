@@ -3,12 +3,6 @@ using Pos.Shared;
 
 namespace Pos.Application.Auth;
 
-// Puerto de entrada: caso de uso "iniciar sesión".
-public interface ILoginInputPort
-{
-    Task<LoginResponse> HandleAsync(LoginRequest request, CancellationToken ct);
-}
-
 // Los cajeros inician sesión con su usuario de Odoo. El caso de uso no sabe que el
 // directorio es Odoo: solo depende de IOperatorDirectory (Inversión de Dependencias).
 public sealed class LoginInteractor(IOperatorDirectory operators, ITokenIssuer tokens) : ILoginInputPort

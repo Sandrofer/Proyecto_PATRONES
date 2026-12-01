@@ -12,6 +12,10 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo) : IOperatorDirec
 {
     // Grupo de Odoo que da permiso de usar el punto de venta.
     public const string PosUserGroup = "point_of_sale.group_pos_user";
+    // Quien pertenezca a uno de estos grupos ve las ventas de todos los cajeros:
+    // "Punto de venta / Administrador" o el rol "Administrador" del usuario en Odoo.
+    public const string PosManagerGroup = "point_of_sale.group_pos_manager";
+    public const string SystemAdministratorGroup = "base.group_system";
 
     public async Task<Operator?> ValidateCredentialsAsync(string username, string password, CancellationToken ct)
     {
@@ -21,10 +25,10 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo) : IOperatorDirec
             return null;
 
         // Paso 2: el usuario debe pertenecer al grupo de Punto de venta.
-        var hasPos = await odoo.CallAsync("res.users", "has_group",
-            new { ids = new[] { uid.Value }, group_ext_id = PosUserGroup }, ct);
-        if (hasPos is not JsonValue v || !v.TryGetValue<bool>(out bool allowed) || !allowed)
+        if (!await HasGroupAsync(uid.Value, PosUserGroup, ct))
             throw new OperatorNotAuthorizedException();
+        bool isAdministrator = await HasGroupAsync(uid.Value, PosManagerGroup, ct)
+            || await HasGroupAsync(uid.Value, SystemAdministratorGroup, ct);
 
         // Se leen el nombre y el usuario para mostrarlos y firmar el token.
         var rows = await odoo.CallAsync("res.users", "search_read",
@@ -34,6 +38,11 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo) : IOperatorDirec
         string login = user?["login"]?.GetValue<string>() ?? username;
         string name = user?["name"]?.GetValue<string>() ?? login;
 
-        return new Operator(uid.Value, login, name);
+        return new Operator(uid.Value, login, name, isAdministrator);
     }
+
+    // Pregunta a Odoo si el usuario pertenece a un grupo.
+    async Task<bool> HasGroupAsync(int userId, string group, CancellationToken ct) =>
+        await odoo.CallAsync("res.users", "has_group", new { ids = new[] { userId }, group_ext_id = group }, ct)
+            is JsonValue v && v.TryGetValue<bool>(out bool member) && member;
 }

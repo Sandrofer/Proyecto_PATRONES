@@ -17,10 +17,10 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
     public Task<ApiResult<LoginResponse>> LoginAsync(LoginRequest request) =>
         SendAsync<LoginResponse>(HttpMethod.Post, ApiRoutes.Login, request, authenticated: false);
 
-    // Búsqueda de productos con los filtros de nombre y de código.
-    public Task<ApiResult<IReadOnlyList<ProductDto>>> SearchProductsAsync(string? name, string? code) =>
-        SendAsync<IReadOnlyList<ProductDto>>(HttpMethod.Get,
-            $"{ApiRoutes.Products}?name={Uri.EscapeDataString(name ?? "")}&code={Uri.EscapeDataString(code ?? "")}");
+    // Búsqueda paginada de productos con los filtros de nombre y de código.
+    public Task<ApiResult<PagedResultDto<ProductDto>>> SearchProductsAsync(string? name, string? code, int page = 1) =>
+        SendAsync<PagedResultDto<ProductDto>>(HttpMethod.Get,
+            $"{ApiRoutes.Products}?name={Escape(name)}&code={Escape(code)}&page={page}");
 
     // Sesión de caja abierta.
     public Task<ApiResult<PosSessionDto>> GetActiveSessionAsync() =>
@@ -44,9 +44,11 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
         SendAsync<SaleRegistrationDto>(HttpMethod.Post, ApiRoutes.Sales, request,
             headers: r => r.Headers.Add(ApiRoutes.IdempotencyHeader, idempotencyKey.ToString()));
 
-    // Historial de ventas.
-    public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> GetSalesAsync() =>
-        SendAsync<IReadOnlyList<SaleSummaryDto>>(HttpMethod.Get, ApiRoutes.Sales);
+    // Historial de ventas paginado y filtrado.
+    public Task<ApiResult<PagedResultDto<SaleSummaryDto>>> GetSalesAsync(SalesSearch search) =>
+        SendAsync<PagedResultDto<SaleSummaryDto>>(HttpMethod.Get,
+            $"{ApiRoutes.Sales}?page={search.Page}&receipt={Escape(search.Receipt)}" +
+            $"&customer={Escape(search.Customer)}&cashier={Escape(search.Cashier)}");
 
     // Detalle de una venta.
     public Task<ApiResult<SaleDetailDto>> GetSaleAsync(int id) =>
@@ -55,6 +57,9 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
     // Búsqueda de un cliente por cédula.
     public Task<ApiResult<CustomerDto>> FindCustomerAsync(string identification) =>
         SendAsync<CustomerDto>(HttpMethod.Get, $"{ApiRoutes.Customers}/{Uri.EscapeDataString(identification)}");
+
+    // Prepara un texto para usarlo como parámetro de la URL.
+    static string Escape(string? value) => Uri.EscapeDataString(value ?? "");
 
     // Envía la solicitud y además informa el resultado al estado de conexión, para que
     // el POS sepa de inmediato si la API u Odoo dejaron de responder.
@@ -96,12 +101,14 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
             {
                 try
                 {
-                    return ApiResult<T>.Ok((await response.Content.ReadFromJsonAsync<T>(Json))!, status);
+                    if (await response.Content.ReadFromJsonAsync<T>(Json) is { } value)
+                        return ApiResult<T>.Ok(value, status);
                 }
-                catch (JsonException)
+                catch (Exception ex) when (ex is JsonException or NotSupportedException)
                 {
-                    return ApiResult<T>.Fail("El servidor devolvió una respuesta que no se pudo interpretar.", statusCode: status);
+                    // Cae en el mismo error que una respuesta vacía.
                 }
+                return ApiResult<T>.Fail("El servidor devolvió una respuesta que no se pudo interpretar.", statusCode: status);
             }
 
             // 401 con sesión iniciada: el token venció, se cierra la sesión.
@@ -114,7 +121,8 @@ public sealed class HttpPosApi(HttpClient http, IAuthSession session, Connectivi
             // Cualquier otro error: se lee el ProblemDetails de la API para mostrar su mensaje.
             var problem = await ReadProblemAsync(response);
             return ApiResult<T>.Fail(
-                problem?.Detail ?? problem?.Title ?? DefaultMessage(response.StatusCode),
+                // Sin detalle se usa un mensaje propio: los títulos genéricos del servidor vienen en inglés.
+                problem?.Detail ?? DefaultMessage(response.StatusCode),
                 problem?.Errors,
                 status);
         }

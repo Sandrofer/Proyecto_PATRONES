@@ -30,6 +30,7 @@ public sealed class JwtTokenIssuer(IOptions<JwtOptions> options, TimeProvider cl
     // Nombres de los datos (claims) propios que se guardan dentro del token.
     public const string OdooUserIdClaim = "odoo_uid";
     public const string DisplayNameClaim = "display_name";
+    public const string PosAdministratorClaim = "pos_admin";
 
     // Crea y firma un token con el usuario, el nombre visible y el id de Odoo del cajero.
     public LoginResponse Issue(Operator op)
@@ -43,12 +44,14 @@ public sealed class JwtTokenIssuer(IOptions<JwtOptions> options, TimeProvider cl
             [
                 new Claim(ClaimTypes.Name, op.Username),
                 new Claim(DisplayNameClaim, op.DisplayName),
-                new Claim(OdooUserIdClaim, op.OdooUserId.ToString())
+                new Claim(OdooUserIdClaim, op.OdooUserId.ToString()),
+                new Claim(PosAdministratorClaim, op.IsAdministrator ? "true" : "false")
             ],
             expires: expires,
             signingCredentials: new SigningCredentials(SigningKey(jwt), SecurityAlgorithms.HmacSha256));
 
-        return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expires, op.DisplayName);
+        return new LoginResponse(new JwtSecurityTokenHandler().WriteToken(token), expires, op.DisplayName,
+            op.IsAdministrator);
     }
 
     // Clave simétrica con la que se firma y se valida el token.
@@ -68,4 +71,7 @@ public sealed class HttpContextCurrentOperator(IHttpContextAccessor accessor) : 
     // Id del cajero en Odoo (null si el token no lo trae).
     public int? OdooUserId =>
         int.TryParse(User?.FindFirstValue(JwtTokenIssuer.OdooUserIdClaim), out int id) ? id : null;
+
+    // Sin el dato en el token, el cajero se trata como no administrador.
+    public bool IsAdministrator => User?.FindFirstValue(JwtTokenIssuer.PosAdministratorClaim) == "true";
 }

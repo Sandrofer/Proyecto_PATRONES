@@ -34,9 +34,13 @@ public sealed class ProblemDetailsExceptionHandler(IProblemDetailsService proble
         {
             Status = status,
             Title = title,
-            Detail = status == StatusCodes.Status500InternalServerError
-                ? "Ocurrió un error inesperado en el servidor."
-                : exception.Message
+            Detail = exception switch
+            {
+                _ when status == StatusCodes.Status500InternalServerError => "Ocurrió un error inesperado en el servidor.",
+                // El mensaje del framework viene en inglés: se reemplaza por uno comprensible.
+                BadHttpRequestException => "La solicitud no tiene el formato esperado.",
+                _ => exception.Message
+            }
         };
         // Los errores de validación incluyen el detalle por campo.
         if (exception is ValidationException validation)

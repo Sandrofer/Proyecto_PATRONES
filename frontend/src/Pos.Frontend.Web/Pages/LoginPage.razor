@@ -18,7 +18,7 @@
         <p class="muted">Use su usuario de Odoo con permiso de Punto de venta.</p>
         <label class="field">
             <span>Usuario</span>
-            <input @bind="username" maxlength="@InputRules.MaxUsernameLength" autocomplete="username" placeholder="cajero1" autofocus />
+            <input @bind="username" data-filter="username" maxlength="@InputRules.MaxUsernameLength" autocomplete="username" placeholder="cajero1" autofocus />
         </label>
         <label class="field">
             <span>Contraseña</span>
@@ -28,6 +28,7 @@
         <button type="submit" class="btn primary block" disabled="@busy">
             @(busy ? "Verificando con Odoo…" : "Ingresar")
         </button>
+        <p class="muted small">La sesión se mantiene aunque cierre la pestaña. En una caja compartida, use «Salir».</p>
     </form>
 </div>
 

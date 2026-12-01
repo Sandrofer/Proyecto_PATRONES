@@ -252,7 +252,7 @@ public class VolumeTests(ITestOutputHelper output)
     // ---------- Catálogo con un millón de productos ----------
 
     [VolumeFact]
-    public async Task Product_search_over_a_huge_catalog_never_returns_more_than_40_and_respects_both_filters()
+    public async Task Product_search_over_a_huge_catalog_is_paged_by_20_and_respects_both_filters()
     {
         var iva = new TaxSet([new TaxRule(1, 15m, PriceIncluded: false)]);
         var all = new List<CatalogProduct>(Count);
@@ -260,40 +260,44 @@ public class VolumeTests(ITestOutputHelper output)
             all.Add(new CatalogProduct(i, $"Producto {i}", $"P{i:D7}", 1m, iva, true, null));
 
         var gateway = Substitute.For<IPosGateway>();
-        gateway.SearchProductsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+        gateway.SearchProductsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<PageRequest>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 string? name = call.ArgAt<string?>(0), code = call.ArgAt<string?>(1);
-                int limit = call.ArgAt<int>(2);
+                var page = call.ArgAt<PageRequest>(2);
                 var found = all
                     .Where(p => name is null || p.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
                     .Where(p => code is null || (p.Code?.Contains(code, StringComparison.OrdinalIgnoreCase) ?? false))
-                    .Take(limit).ToList();
-                return Task.FromResult<IReadOnlyList<CatalogProduct>>(found);
+                    .ToList();
+                return Task.FromResult(new PagedList<CatalogProduct>(
+                    found.Skip(page.Offset).Take(page.Size).ToList(), found.Count));
             });
         var search = new SearchProductsInteractor(gateway);
 
         var watch = Stopwatch.StartNew();
 
-        // Sin filtro: existe todo el catálogo, pero solo regresan 40.
-        Assert.Equal(40, (await search.HandleAsync(null, null, default)).Count);
+        // Sin filtro: existe todo el catálogo, pero cada página trae solo 20.
+        var first = await search.HandleAsync(null, null, 1, default);
+        Assert.Equal(20, first.Items.Count);
+        Assert.Equal(Count, first.TotalCount);
+        Assert.Equal(21, (await search.HandleAsync(null, null, 2, default)).Items[0].Id);
 
-        // Filtro por nombre: "Producto 1" coincide con una enorme cantidad de productos, pero igual se limita a 40.
-        var byName = await search.HandleAsync("Producto 1", null, default);
-        Assert.Equal(40, byName.Count);
-        Assert.All(byName, p => Assert.Contains("Producto 1", p.Name));
+        // Filtro por nombre: "Producto 1" coincide con muchísimos productos, pero igual se pagina.
+        var byName = await search.HandleAsync("Producto 1", null, null, default);
+        Assert.Equal(20, byName.Items.Count);
+        Assert.All(byName.Items, p => Assert.Contains("Producto 1", p.Name));
 
         // Filtro por código: un código único devuelve exactamente un producto.
-        var byCode = await search.HandleAsync(null, $"P{Count:D7}", default);
-        Assert.Equal(Count, Assert.Single(byCode).Id);
+        var byCode = await search.HandleAsync(null, $"P{Count:D7}", null, default);
+        Assert.Equal(Count, Assert.Single(byCode.Items).Id);
 
         // Ambos filtros se combinan con AND.
-        var both = await search.HandleAsync("Producto 5", "P0000005", default);
-        Assert.Equal(5, Assert.Single(both).Id);
-        Assert.Empty(await search.HandleAsync("Producto 6", "P0000005", default));
+        var both = await search.HandleAsync("Producto 5", "P0000005", null, default);
+        Assert.Equal(5, Assert.Single(both.Items).Id);
+        Assert.Empty((await search.HandleAsync("Producto 6", "P0000005", null, default)).Items);
 
         // Un filtro que nadie cumple devuelve una lista vacía.
-        Assert.Empty(await search.HandleAsync("no-existe", null, default));
+        Assert.Empty((await search.HandleAsync("no-existe", null, null, default)).Items);
 
         watch.Stop();
         output.WriteLine($"Catálogo de {Count:N0} productos, 6 búsquedas en {watch.Elapsed.TotalSeconds:0.00} s");

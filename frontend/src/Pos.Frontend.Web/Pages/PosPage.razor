@@ -2,6 +2,7 @@
 @page "/"
 @inject IPosApi Api
 @inject CheckoutUseCase Checkout
+@inject CustomerLookupUseCase CustomerLookup
 @inject IAuthSession Auth
 @inject NavigationManager Nav
 @inject ConnectivityState Connectivity
@@ -105,6 +106,7 @@
                     }
                 </div>
             }
+            <Pager Page="page" TotalPages="totalPages" Disabled="searching" OnPageChange="GoToPageAsync" />
         </section>
 
         @* ===== Columna derecha: venta actual (carrito, cliente, descuento, pago y totales) ===== *@
@@ -136,7 +138,7 @@
                             <div class="stepper">
                                 <button class="icon-btn" disabled="@(Locked || qty <= 1)" aria-label="Restar"
                                         @onclick="() => Run(() => Checkout.Cart.SetQuantity(pid, qty - 1))"><Icon Name="minus" Size="14" /></button>
-                                <input @key="(pid, qtyRender)" inputmode="numeric" maxlength="4" value="@qty" disabled="@Locked"
+                                <input @key="(pid, qtyRender)" inputmode="numeric" data-filter="digits" maxlength="4" value="@qty" disabled="@Locked"
                                        @onchange="e => ChangeQuantity(pid, e.Value)" aria-label="Cantidad" />
                                 <button class="icon-btn" disabled="@(Locked || Pos.Frontend.Domain.Cart.RemainingStock(line.Product, qty) is <= 0)" aria-label="Sumar"
                                         @onclick="() => Run(() => Checkout.Cart.SetQuantity(pid, qty + 1))"><Icon Name="plus" Size="14" /></button>
@@ -162,12 +164,12 @@
                         <label class="field">
                             <span>Cédula</span>
                             <input value="@Checkout.CustomerIdentification" inputmode="numeric" data-filter="digits" maxlength="10" placeholder="1710034065"
-                                   disabled="@Locked" class="@CedulaClass" @onchange="ChangeCedulaAsync" />
+                                   disabled="@Locked" class="@CedulaClass" @oninput="ChangeCedulaAsync" />
                         </label>
                         <label class="field">
                             <span>Nombre</span>
                             <input value="@Checkout.CustomerName" data-filter="name" placeholder="Nombre y apellido" maxlength="@InputRules.MaxNameLength" disabled="@Locked"
-                                   @onchange="ChangeCustomerName" />
+                                   @oninput="ChangeCustomerName" />
                         </label>
                     </div>
                     @if (customerHint is not null)
@@ -193,8 +195,8 @@
                 {
                     <label class="field">
                         <span>Porcentaje</span>
-                        <input inputmode="decimal" maxlength="5" placeholder="@($"0 – {SelectedPolicy.MaxPercent:0.##}")" disabled="@Locked"
-                               value="@Checkout.DiscountPercent" @onchange="ChangePercent" />
+                        <input inputmode="decimal" data-filter="money" maxlength="5" placeholder="@($"0 – {SelectedPolicy.MaxPercent:0.##}")" disabled="@Locked"
+                               value="@percentText" @oninput="ChangePercent" />
                     </label>
                 }
                 <label class="field">
@@ -219,7 +221,7 @@
                         <input inputmode="decimal" data-filter="money" maxlength="8" placeholder="Monto exacto" disabled="@Locked"
                                class="@(CashError is null ? "" : "invalid")"
                                value="@tenderedText"
-                               @onchange="ChangeTendered" />
+                               @oninput="ChangeTendered" />
                     </label>
                     <div class="bills">
                         <button class="chip @(Checkout.AmountTendered is null ? "on" : "")" disabled="@Locked" @onclick="() => SetTendered(null)">Exacto</button>
@@ -255,29 +257,32 @@
                 }
             </div>
 
-            <Alert Message="@checkoutMessage" Kind="@checkoutKind" />
+            @* Pie fijo del carrito: el aviso del cobro y los botones siempre quedan a la vista. *@
+            <div class="cart-footer">
+                <Alert Message="@checkoutMessage" Kind="@checkoutKind" />
 
-            @* Botones de acción: verificar y cobrar; si quedó un cobro pendiente, solo descartar o reintentar. *@
-            <div class="actions">
-                @if (Checkout.PendingOperation is not null)
-                {
-                    <button class="btn" disabled="@busy" @onclick="Discard">Descartar</button>
-                    <button class="btn primary" disabled="@busy" @onclick="ConfirmAsync"><Icon Name="refresh" /> Reintentar</button>
-                }
-                else
-                {
-                    <button class="btn" disabled="@(busy || BlockingError is not null)" title="@BlockingError" @onclick="QuoteAsync">Verificar total</button>
-                    <button class="btn primary big" disabled="@(busy || session is null || BlockingError is not null)" title="@BlockingError" @onclick="ConfirmAsync">
-                        @if (busy)
-                        {
-                            <span class="spinner"></span> <span>Registrando…</span>
-                        }
-                        else
-                        {
-                            <Icon Name="check" /> <span>Cobrar @Ui.Money(quote?.AmountTotal ?? provisional.Total)</span>
-                        }
-                    </button>
-                }
+                @* Botones de acción: verificar y cobrar; si quedó un cobro pendiente, solo descartar o reintentar. *@
+                <div class="actions">
+                    @if (Checkout.PendingOperation is not null)
+                    {
+                        <button class="btn" disabled="@busy" @onclick="Discard">Descartar</button>
+                        <button class="btn primary" disabled="@busy" @onclick="ConfirmAsync"><Icon Name="refresh" /> Reintentar</button>
+                    }
+                    else
+                    {
+                        <button class="btn" disabled="@(busy || BlockingError is not null)" title="@BlockingError" @onclick="QuoteAsync">Verificar total</button>
+                        <button class="btn primary big" disabled="@(busy || session is null || BlockingError is not null)" title="@BlockingError" @onclick="ConfirmAsync">
+                            @if (busy)
+                            {
+                                <span class="spinner"></span> <span>Registrando…</span>
+                            }
+                            else
+                            {
+                                <Icon Name="check" /> <span>Cobrar @Ui.Money(quote?.AmountTotal ?? provisional.Total)</span>
+                            }
+                        </button>
+                    }
+                </div>
             </div>
 
             @* Resumen de la última venta registrada, con accesos al detalle y a la impresión. *@
@@ -311,6 +316,8 @@
     bool searching, busy;
     // Productos mostrados, políticas de descuento y sesión de caja leídas de la API.
     List<ProductDto> products = [];
+    // Página del catálogo que se muestra y cuántas hay.
+    int page = 1, totalPages = 1;
     List<DiscountPolicyDto> policies = [];
     PosSessionDto? session;
     // Cotización verificada por la API (null = se muestra el total provisional).
@@ -333,7 +340,7 @@
     bool percentNotNumber, tenderedNotNumber;
     // Lo que el cajero escribió, conservado aunque no sea un número, para que el campo
     // y el aviso siempre coincidan.
-    string tenderedText = "";
+    string tenderedText = "", percentText = "";
 
     // Verdadero si el método de pago elegido es efectivo.
     bool SelectedPaymentIsCash => session?.PaymentMethods.FirstOrDefault(m => m.Id == paymentMethodId)?.IsCash == true;
@@ -356,11 +363,8 @@
     {
         checkoutMessage = null;
         tenderedText = e.Value?.ToString() ?? "";
-        string text = tenderedText.Trim().Replace(',', '.');
-        tenderedNotNumber = text.Length > 0 && !decimal.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint,
-            System.Globalization.CultureInfo.InvariantCulture, out _);
-        Checkout.AmountTendered = !tenderedNotNumber && text.Length > 0
-            ? decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture) : null;
+        tenderedNotNumber = !DecimalInput.TryParse(tenderedText, out var amount);
+        Checkout.AmountTendered = amount;
     }
 
     // Elige un billete sugerido (o "Exacto" con null) como efectivo recibido.
@@ -396,21 +400,16 @@
         quote = null;
     }
 
-    // Valida la cédula y, si el cliente ya existe en Odoo, completa el nombre.
+    // Se ejecuta con cada tecla de la cédula; si el cliente ya existe en Odoo, completa el nombre.
     async Task ChangeCedulaAsync(ChangeEventArgs e)
     {
-        Checkout.CustomerIdentification = (e.Value?.ToString() ?? "").Trim();
         customerHint = null;
         quote = null;
-        if (!Pos.Frontend.Domain.Cedula.IsValid(Checkout.CustomerIdentification))
-            return; // CustomerError muestra el motivo
-        var found = await Api.FindCustomerAsync(Checkout.CustomerIdentification);
-        if (found.Value is not null)
-        {
-            Checkout.CustomerName = found.Value.Name;
+        var status = await CustomerLookup.ChangeIdentificationAsync(e.Value?.ToString());
+        // Un resultado atrasado no toca el aviso de la consulta vigente.
+        if (status == CustomerLookupStatus.Found)
             customerHint = "Cliente encontrado en Odoo.";
-        }
-        else if (found.StatusCode == 404)
+        else if (status == CustomerLookupStatus.NotFound)
             customerHint = "Cliente nuevo: se creará en Odoo al cobrar.";
     }
     // Política de descuento elegida por el cajero.
@@ -421,6 +420,9 @@
     {
         Checkout.Cart.Changed += OnCartChanged;
         Connectivity.Changed += OnConnectivityChanged;
+        // La venta en curso sobrevive al cambiar de pantalla: los campos deben mostrar sus valores.
+        tenderedText = Checkout.AmountTendered?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        percentText = Checkout.DiscountPercent?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
         if (!Auth.IsAuthenticated) return;
 
         var sessionTask = Api.GetActiveSessionAsync();
@@ -454,39 +456,38 @@
     string? NameFilterError => InputRules.ValidateSearch(searchName);
     string? CodeFilterError => InputRules.ValidateProductCode(searchCode);
 
-    // Búsqueda dinámica: espera un momento tras la última tecla y entonces consulta.
-    // Una tecla nueva cancela la espera pendiente, y una respuesta tardía de un
-    // texto viejo nunca pisa la lista del texto actual.
-    CancellationTokenSource? debounce;
+    // Búsqueda dinámica: espera una pausa tras la última tecla y entonces consulta.
+    // Una respuesta tardía de un texto viejo nunca pisa la lista del texto actual.
+    readonly Debouncer debouncer = new();
     int searchVersion;
 
-    // Se escribió en un filtro: guarda el texto y programa la búsqueda con una pausa de 300 ms.
+    // Se escribió en un filtro: guarda el texto y programa la búsqueda desde la primera página.
     async Task OnFilterInput(string? text, bool isName)
     {
         if (isName) searchName = text; else searchCode = text;
-        debounce?.Cancel();
-        debounce = new CancellationTokenSource();
-        var token = debounce.Token;
-        try
-        {
-            await Task.Delay(300, token);
-        }
-        catch (TaskCanceledException)
-        {
+        if (!await debouncer.WaitAsync())
             return;
-        }
+        page = 1;
         await SearchAsync();
     }
 
     // Borra ambos filtros y vuelve a listar todos los productos.
     async Task ClearFiltersAsync()
     {
-        debounce?.Cancel();
+        debouncer.Cancel();
         searchName = searchCode = null;
+        page = 1;
         await SearchAsync();
     }
 
-    // Consulta los productos a la API con los filtros actuales.
+    // Muestra otra página del catálogo.
+    async Task GoToPageAsync(int target)
+    {
+        page = target;
+        await SearchAsync();
+    }
+
+    // Consulta los productos a la API con los filtros y la página actuales.
     async Task SearchAsync()
     {
         // Un filtro inválido muestra su aviso y no consulta.
@@ -494,10 +495,17 @@
             return;
         int version = ++searchVersion;
         searching = true;
-        var result = await Api.SearchProductsAsync(searchName?.Trim(), searchCode?.Trim());
+        var result = await Api.SearchProductsAsync(searchName?.Trim(), searchCode?.Trim(), page);
         if (version != searchVersion)
             return;
-        products = result.Value?.ToList() ?? [];
+        totalPages = result.Value?.TotalPages ?? 1;
+        // Si el catálogo se redujo y la página ya no existe, se muestra la última.
+        if (result.IsSuccess && page > totalPages)
+        {
+            await GoToPageAsync(totalPages);
+            return;
+        }
+        products = result.Value?.Items.ToList() ?? [];
         catalogError = result.IsSuccess ? null : result.Error;
         searching = false;
     }
@@ -519,10 +527,7 @@
     // El cajero escribió una cantidad en el carrito.
     void ChangeQuantity(int productId, object? value)
     {
-        // Acepta "2" o "2.0"; la coma es un separador decimal, nunca de miles ("1,5" no es 15).
-        string text = (value?.ToString() ?? "").Trim().Replace(',', '.');
-        if (!decimal.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint,
-                System.Globalization.CultureInfo.InvariantCulture, out var qty) || qty <= 0)
+        if (!DecimalInput.TryParse(value?.ToString(), out var parsed) || parsed is not { } qty || qty <= 0)
         {
             cartError = "La cantidad debe ser un número mayor que cero.";
             qtyRender++;
@@ -537,6 +542,7 @@
         Checkout.DiscountPolicyCode = e.Value?.ToString() ?? "NONE";
         Checkout.DiscountPercent = null;
         percentNotNumber = false;
+        percentText = "";
         checkoutMessage = cartError = null;
         quote = null;
     }
@@ -546,11 +552,9 @@
     {
         quote = null;
         checkoutMessage = null;
-        string text = (e.Value?.ToString() ?? "").Trim().Replace(',', '.');
-        percentNotNumber = text.Length > 0 && !decimal.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint,
-            System.Globalization.CultureInfo.InvariantCulture, out _);
-        Checkout.DiscountPercent = !percentNotNumber && text.Length > 0
-            ? decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture) : null;
+        percentText = e.Value?.ToString() ?? "";
+        percentNotNumber = !DecimalInput.TryParse(percentText, out var percent);
+        Checkout.DiscountPercent = percent;
     }
 
     // Ejecuta una acción sobre el carrito y muestra el mensaje si la regla de negocio la rechaza.
@@ -590,20 +594,25 @@
         {
             lastRegistration = result.Registration;
             SetCustomerMode(false);
-            tenderedNotNumber = false;
-            tenderedText = "";
+            ClearAmountFields();
             quote = null;
             await SearchAsync();
         }
         busy = false;
     }
 
+    // Vacía los campos de efectivo y porcentaje al terminar o descartar una venta.
+    void ClearAmountFields()
+    {
+        tenderedNotNumber = percentNotNumber = false;
+        tenderedText = percentText = "";
+    }
+
     // Descarta la operación pendiente (el cajero debe revisar el historial antes de cobrar de nuevo).
     void Discard()
     {
         Checkout.Reset();
-        tenderedNotNumber = false;
-        tenderedText = "";
+        ClearAmountFields();
         checkoutMessage = "Operación descartada. Revise el historial antes de volver a cobrar.";
         checkoutKind = "warn";
     }
@@ -626,7 +635,7 @@
     // Al salir de la pantalla se cancelan las suscripciones y la búsqueda pendiente.
     public void Dispose()
     {
-        debounce?.Cancel();
+        debouncer.Dispose();
         Checkout.Cart.Changed -= OnCartChanged;
         Connectivity.Changed -= OnConnectivityChanged;
     }

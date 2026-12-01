@@ -17,6 +17,13 @@ public static class ApiRoutes
     public const string IdempotencyHeader = "Idempotency-Key";
 }
 
+// Una página de resultados: los elementos visibles y cuántos hay en total.
+public sealed record PagedResultDto<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
+{
+    // Siempre hay al menos una página, aunque esté vacía.
+    public int TotalPages => PageSize <= 0 ? 1 : Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
+}
+
 // Salud de la integración vista desde la API (Odoo alcanzable, sesión de caja abierta).
 public sealed record SystemStatusDto(bool OdooAvailable, bool SessionOpen, string? SessionName, string Message, DateTime CheckedAtUtc);
 
@@ -26,8 +33,9 @@ public sealed record CompanyDto(string Name, string? Vat, string? Street, string
 // Credenciales que envía el cajero para iniciar sesión.
 public sealed record LoginRequest(string Username, string Password);
 
-// Respuesta del inicio de sesión: token, cuándo vence y nombre del cajero.
-public sealed record LoginResponse(string AccessToken, DateTime ExpiresAtUtc, string OperatorName);
+// Respuesta del inicio de sesión: token, cuándo vence, nombre del cajero y si es Administrador.
+public sealed record LoginResponse(string AccessToken, DateTime ExpiresAtUtc, string OperatorName,
+    bool IsAdministrator = false);
 
 // Producto que ve el navegador: precio, IVA, stock disponible e imagen.
 public sealed record ProductDto(

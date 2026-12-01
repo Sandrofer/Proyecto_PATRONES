@@ -3,12 +3,6 @@ using Pos.Shared;
 
 namespace Pos.Application.Status;
 
-// Puerto de entrada: caso de uso "consultar el estado del sistema".
-public interface IGetSystemStatusInputPort
-{
-    Task<SystemStatusDto> HandleAsync(CancellationToken ct);
-}
-
 // Le dice al navegador si Odoo responde y si la sesión de caja está abierta,
 // para que el POS avise y bloquee el cobro antes de que el cajero lo intente
 // (RN-07: nunca un éxito falso). No lanza excepciones por fallos de Odoo:

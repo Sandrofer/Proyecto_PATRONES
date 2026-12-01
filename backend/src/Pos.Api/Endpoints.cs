@@ -21,9 +21,9 @@ public static class Endpoints
         // Todo lo demás exige un token válido.
         var api = app.MapGroup("").RequireAuthorization();
 
-        // Búsqueda de productos por nombre y/o código.
-        api.MapGet(ApiRoutes.Products, async (string? name, string? code, ISearchProductsInputPort useCase, CancellationToken ct) =>
-            Results.Ok(await useCase.HandleAsync(name, code, ct)));
+        // Búsqueda paginada de productos por nombre y/o código.
+        api.MapGet(ApiRoutes.Products, async (string? name, string? code, int? page, ISearchProductsInputPort useCase, CancellationToken ct) =>
+            Results.Ok(await useCase.HandleAsync(name, code, page, ct)));
 
         // Búsqueda de un cliente por cédula.
         api.MapGet(ApiRoutes.Customers + "/{identification}", async (string identification,
@@ -65,9 +65,10 @@ public static class Endpoints
             };
         });
 
-        // Historial de ventas.
-        api.MapGet(ApiRoutes.Sales, async (IGetSalesHistoryInputPort useCase, CancellationToken ct) =>
-            Results.Ok(await useCase.HandleAsync(ct)));
+        // Historial de ventas paginado y filtrado (los permisos se aplican en el caso de uso).
+        api.MapGet(ApiRoutes.Sales, async (int? page, string? receipt, string? customer, string? cashier,
+                IGetSalesHistoryInputPort useCase, CancellationToken ct) =>
+            Results.Ok(await useCase.HandleAsync(new SalesHistoryQuery(page, receipt, customer, cashier), ct)));
 
         // Detalle de una venta.
         api.MapGet(ApiRoutes.Sales + "/{id:int}", async (int id, IGetSaleDetailInputPort useCase, CancellationToken ct) =>

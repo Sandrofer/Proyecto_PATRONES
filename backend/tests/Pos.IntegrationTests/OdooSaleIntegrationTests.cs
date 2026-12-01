@@ -30,6 +30,7 @@ public class OdooSaleIntegrationTests
     {
         public string Name => "prueba-integracion";
         public int? OdooUserId => null;
+        public bool IsAdministrator => false;
     }
 
     // Crea el adaptador real de Odoo usando la configuración y los secretos de la API.
@@ -60,7 +61,7 @@ public class OdooSaleIntegrationTests
         Assert.True(session.IsOpen, "La sesión POS debe estar abierta.");
         var cash = session.PaymentMethods.First(m => m.IsCash);
 
-        var products = (await gateway.SearchProductsAsync(null, null, 10, default)).Take(2).ToList();
+        var products = (await gateway.SearchProductsAsync(null, null, new PageRequest(1, 10), default)).Items.Take(2).ToList();
         Assert.Equal(2, products.Count);
 
         var useCase = new RegisterSaleInteractor(
@@ -79,7 +80,7 @@ public class OdooSaleIntegrationTests
         Assert.NotNull(result.OrderId);
 
         // Se verifica en Odoo lo que realmente se guardó.
-        var detail = await gateway.GetOrderAsync(result.OrderId!.Value, default);
+        var detail = await gateway.GetOrderAsync(result.OrderId!.Value, null, default);
         Assert.NotNull(detail);
         Assert.Equal("paid", detail.State);
         Assert.Equal(2, detail.Lines.Count);

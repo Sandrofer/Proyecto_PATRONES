@@ -83,8 +83,8 @@ public class InputRulesTests
         var gateway = Substitute.For<IPosGateway>();
 
         await Assert.ThrowsAsync<ValidationException>(() =>
-            new SearchProductsInteractor(gateway).HandleAsync("!\"#*", null, default));
-        await gateway.DidNotReceiveWithAnyArgs().SearchProductsAsync(default, default, default, default);
+            new SearchProductsInteractor(gateway).HandleAsync("!\"#*", null, null, default));
+        await gateway.DidNotReceiveWithAnyArgs().SearchProductsAsync(default, default, default!, default);
     }
 
     [Fact]

@@ -62,7 +62,7 @@ public class ApiErrorAndCheckoutTests
     {
         var api = Api(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
 
-        var result = await api.GetSalesAsync();
+        var result = await api.GetSalesAsync(new SalesSearch());
 
         Assert.Equal("El servidor del POS tuvo un error. Intente de nuevo.", result.Error);
     }

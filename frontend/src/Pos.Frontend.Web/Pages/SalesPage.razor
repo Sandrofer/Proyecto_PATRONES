@@ -1,45 +1,53 @@
-@* Historial de ventas: estadísticas, tres filtros independientes y la tabla de ventas. *@
+@* Historial de ventas: resumen, filtros y tabla paginada. Cada cajero ve sus ventas; el Administrador, todas. *@
 @page "/sales"
 @inject IPosApi Api
+@inject IAuthSession Auth
+@implements IDisposable
 
 <PageTitle>Historial de ventas</PageTitle>
 
 <AuthGuard>
-    @* Resumen de las ventas mostradas (según los filtros). *@
+    @* Resumen: la cantidad cuenta todas las ventas encontradas; total y promedio, la página visible. *@
     <div class="stats">
-        <div class="stat"><span class="muted small">Ventas mostradas</span><strong>@Filtered.Count</strong></div>
-        <div class="stat"><span class="muted small">Total vendido</span><strong>@Ui.Money(Filtered.Sum(s => s.AmountTotal))</strong></div>
-        <div class="stat"><span class="muted small">Ticket promedio</span><strong>@Ui.Money(Filtered.Count == 0 ? 0 : Filtered.Average(s => s.AmountTotal))</strong></div>
+        <div class="stat"><span class="muted small">Ventas encontradas</span><strong>@totalCount</strong></div>
+        <div class="stat"><span class="muted small">Total de esta página</span><strong>@Ui.Money(sales.Sum(s => s.AmountTotal))</strong></div>
+        <div class="stat"><span class="muted small">Promedio de esta página</span><strong>@Ui.Money(sales.Count == 0 ? 0 : sales.Average(s => s.AmountTotal))</strong></div>
     </div>
 
     <section class="panel">
         <header class="panel-head">
             <div>
                 <h2><Icon Name="history" /> Historial de ventas</h2>
-                <p class="muted small">Leído directamente de Odoo · últimas 50</p>
+                <p class="muted small">Leído directamente de Odoo · @(Auth.IsAdministrator ? "ventas de todos los cajeros" : "solo sus ventas")</p>
             </div>
             <button class="btn small" @onclick="LoadAsync" disabled="@loading"><Icon Name="refresh" /> Actualizar</button>
         </header>
-        @* Tres filtros independientes: por comprobante, por cliente y por cajero. *@
+        @* Filtros por comprobante, cliente y (solo administradores) cajero. Buscan en todas las ventas permitidas. *@
         <div class="filter-row">
             <div class="search">
                 <Icon Name="search" Class="search-icon" />
-                <input @bind="receiptFilter" @bind:event="oninput" data-filter="search" maxlength="@InputRules.MaxSearchLength"
+                <input value="@receiptFilter" @oninput="e => OnFilterInput(() => receiptFilter = e.Value?.ToString())"
+                       data-filter="search" maxlength="@InputRules.MaxSearchLength"
                        class="@(ReceiptError is null ? "" : "invalid")" placeholder="Comprobante…" aria-label="Buscar por comprobante" />
             </div>
             <div class="search">
                 <Icon Name="search" Class="search-icon" />
-                <input @bind="customerFilter" @bind:event="oninput" data-filter="name" maxlength="@InputRules.MaxNameLength"
+                <input value="@customerFilter" @oninput="e => OnFilterInput(() => customerFilter = e.Value?.ToString())"
+                       data-filter="name" maxlength="@InputRules.MaxNameLength"
                        class="@(CustomerError is null ? "" : "invalid")" placeholder="Cliente…" aria-label="Buscar por cliente" />
             </div>
-            <div class="search">
-                <Icon Name="search" Class="search-icon" />
-                <input @bind="cashierFilter" @bind:event="oninput" data-filter="search" maxlength="@InputRules.MaxSearchLength"
-                       class="@(CashierError is null ? "" : "invalid")" placeholder="Cajero…" aria-label="Buscar por cajero" />
-            </div>
+            @if (Auth.IsAdministrator)
+            {
+                <div class="search">
+                    <Icon Name="search" Class="search-icon" />
+                    <input value="@cashierFilter" @oninput="e => OnFilterInput(() => cashierFilter = e.Value?.ToString())"
+                           data-filter="search" maxlength="@InputRules.MaxSearchLength"
+                           class="@(CashierError is null ? "" : "invalid")" placeholder="Cajero…" aria-label="Buscar por cajero" />
+                </div>
+            }
             @if (HasFilters)
             {
-                <button type="button" class="btn" @onclick="ClearFilters">Limpiar</button>
+                <button type="button" class="btn" @onclick="ClearFiltersAsync">Limpiar</button>
             }
         </div>
         <Alert Message="@(ReceiptError ?? CustomerError ?? CashierError)" Kind="warn" />
@@ -49,7 +57,7 @@
         {
             <div class="empty"><span class="spinner dark"></span><p>Consultando Odoo…</p></div>
         }
-        else if (Filtered.Count == 0)
+        else if (sales.Count == 0)
         {
             <div class="empty"><Icon Name="receipt" Size="32" /><p>No hay ventas que mostrar.</p></div>
         }
@@ -59,7 +67,7 @@
                 <table class="table">
                     <thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th>Cajero</th><th>Estado</th><th class="num">Total</th><th></th></tr></thead>
                     <tbody>
-                        @foreach (var s in Filtered)
+                        @foreach (var s in sales)
                         {
                             <tr>
                                 <td><strong>@s.Name</strong></td>
@@ -75,15 +83,21 @@
                 </table>
             </div>
         }
+        <Pager Page="page" TotalPages="totalPages" Disabled="loading" OnPageChange="GoToPageAsync" />
     </section>
 </AuthGuard>
 
 @code {
-    // Ventas leídas de Odoo (las últimas 50).
+    // Ventas de la página visible.
     List<SaleSummaryDto> sales = [];
+    // Página actual, total de páginas y total de ventas encontradas.
+    int page = 1, totalPages = 1, totalCount;
     // Mensaje de error y texto de cada filtro.
     string? error, receiptFilter, customerFilter, cashierFilter;
     bool loading;
+    // Pausa tras la última tecla y número de la consulta vigente.
+    readonly Debouncer debouncer = new();
+    int loadVersion;
 
     // Errores de validación de cada filtro.
     string? ReceiptError => InputRules.ValidateSearch(receiptFilter);
@@ -93,36 +107,56 @@
     bool HasFilters => !string.IsNullOrWhiteSpace(receiptFilter) || !string.IsNullOrWhiteSpace(customerFilter)
                        || !string.IsNullOrWhiteSpace(cashierFilter);
 
-    // Borra los tres filtros.
-    void ClearFilters() => receiptFilter = customerFilter = cashierFilter = null;
-
-    // Los tres filtros son independientes y se combinan con AND. Un filtro con
-    // texto inválido muestra un aviso y se ignora.
-    List<SaleSummaryDto> Filtered => sales
-        .Where(s => Matches(receiptFilter, ReceiptError, s.Name) || IsReceiptId(s))
-        .Where(s => Matches(customerFilter, CustomerError, s.CustomerName ?? "Consumidor final"))
-        .Where(s => Matches(cashierFilter, CashierError, s.CashierName))
-        .ToList();
-
-    // Un filtro vacío (o inválido) deja pasar todo; si no, el valor debe contener el texto, sin distinguir mayúsculas.
-    static bool Matches(string? filter, string? filterError, string? value) =>
-        string.IsNullOrWhiteSpace(filter) || filterError is not null
-        || (value?.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase) ?? false);
-
-    // Permite buscar un comprobante también por el id numérico de la venta.
-    bool IsReceiptId(SaleSummaryDto s) => !string.IsNullOrWhiteSpace(receiptFilter) && ReceiptError is null
-                                          && s.Id.ToString() == receiptFilter.Trim();
-
     // Al abrir la pantalla se cargan las ventas.
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync() => Auth.IsAuthenticated ? LoadAsync() : Task.CompletedTask;
 
-    // Consulta el historial a la API (botón "Actualizar").
+    // Se escribió en un filtro: espera una pausa y busca desde la primera página.
+    async Task OnFilterInput(Action update)
+    {
+        update();
+        if (!await debouncer.WaitAsync())
+            return;
+        page = 1;
+        await LoadAsync();
+    }
+
+    // Borra los filtros y vuelve a la primera página.
+    async Task ClearFiltersAsync()
+    {
+        debouncer.Cancel();
+        receiptFilter = customerFilter = cashierFilter = null;
+        page = 1;
+        await LoadAsync();
+    }
+
+    // Muestra otra página del historial.
+    async Task GoToPageAsync(int target)
+    {
+        page = target;
+        await LoadAsync();
+    }
+
+    // Consulta una página del historial (también es el botón "Actualizar").
     async Task LoadAsync()
     {
+        int version = ++loadVersion;
         loading = true;
-        var result = await Api.GetSalesAsync();
-        sales = result.Value?.ToList() ?? [];
-        error = result.IsSuccess ? null : result.Error;
+        // Un filtro inválido muestra su aviso y no se envía.
+        var result = await Api.GetSalesAsync(new SalesSearch(page,
+            Usable(receiptFilter, ReceiptError),
+            Usable(customerFilter, CustomerError),
+            Auth.IsAdministrator ? Usable(cashierFilter, CashierError) : null));
+        // La respuesta de una consulta anterior no pisa a la vigente.
+        if (version != loadVersion)
+            return;
+        sales = result.Value?.Items.ToList() ?? [];
+        totalCount = result.Value?.TotalCount ?? 0;
+        totalPages = result.Value?.TotalPages ?? 1;
+        error = result.IsSuccess ? null : result.FullError;
         loading = false;
     }
+
+    static string? Usable(string? filter, string? filterError) => filterError is null ? filter?.Trim() : null;
+
+    public void Dispose() => debouncer.Dispose();
 }

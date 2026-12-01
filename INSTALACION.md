@@ -89,7 +89,9 @@ Los cajeros del POS son usuarios de Odoo:
 1. Abre <http://localhost:8069> e inicia sesión con usuario **`admin`** y contraseña **`admin`**.
 2. Ve a **Ajustes → Usuarios y empresas → Usuarios → Nuevo**.
 3. Llena **Nombre** (ej. `Cajero 1`) y **Correo electrónico / usuario** (ej. `cajero1`).
-4. En la pestaña **Permisos de acceso**, en **Punto de venta**, elige **Usuario**.
+4. En la pestaña **Permisos de acceso**, en **Punto de venta**, elige **Usuario** (ve solo sus
+   ventas) o **Administrador** (ve las ventas de todos los cajeros en el historial). El rol
+   **Administrador** del usuario también permite verlas todas.
 5. Guarda con el ícono de la **nube ☁** (arriba).
 6. Pulsa el engranaje **⚙ / ⋮ → Cambiar contraseña**, escribe una contraseña
    (ej. `Cajero2026!`) y confirma.

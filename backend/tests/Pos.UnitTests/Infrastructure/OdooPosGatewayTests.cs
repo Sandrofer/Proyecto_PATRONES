@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Pos.Application;
+using Pos.Application.Ports;
 using Pos.Infrastructure.Odoo;
 
 namespace Pos.UnitTests.Infrastructure;
@@ -45,13 +46,18 @@ public class OdooPosGatewayTests
     [Fact]
     public async Task Search_sends_the_term_in_the_domain_and_reads_products()
     {
-        var odoo = new FakeOdoo((path, _) => path.Contains("account.tax") ? TaxRow : ProductRow);
+        var odoo = new FakeOdoo((path, _) =>
+            path.Contains("search_count") ? "21" : path.Contains("account.tax") ? TaxRow : ProductRow);
 
-        var products = await Gateway(odoo).SearchProductsAsync("caf", null, 10, default);
+        var page = await Gateway(odoo).SearchProductsAsync("caf", null, new PageRequest(2, 20), default);
 
         string domain = odoo.Calls[0].Body!["domain"]!.ToJsonString();
         Assert.Contains("\"ilike\",\"caf\"", domain);
-        var p = Assert.Single(products);
+        // La segunda página salta las 20 primeras y el total viene de search_count.
+        Assert.Equal(20, odoo.Calls[1].Body!["offset"]!.GetValue<int>());
+        Assert.Equal(20, odoo.Calls[1].Body!["limit"]!.GetValue<int>());
+        Assert.Equal(21, page.TotalCount);
+        var p = Assert.Single(page.Items);
         Assert.Equal("Café americano", p.Name);
         Assert.Equal(15m, p.Taxes.TotalPercent);
         Assert.Equal(100m, p.QuantityAvailable);
@@ -61,14 +67,38 @@ public class OdooPosGatewayTests
     [Fact]
     public async Task Odoo_false_values_are_read_as_empty()
     {
-        var odoo = new FakeOdoo((path, _) => path.Contains("account.tax") ? "[]" :
+        var odoo = new FakeOdoo((path, _) => path.Contains("search_count") ? "1" : path.Contains("account.tax") ? "[]" :
             """[{"id":9,"name":"Agua","default_code":false,"lst_price":1,"taxes_id":[],"available_in_pos":true,"sale_ok":true,"is_storable":false,"qty_available":0,"image_128":false}]""");
 
-        var p = Assert.Single(await Gateway(odoo).SearchProductsAsync(null, null, 10, default));
+        var p = Assert.Single((await Gateway(odoo).SearchProductsAsync(null, null, new PageRequest(1, 20), default)).Items);
 
         Assert.Null(p.Code);
         Assert.Null(p.ImageBase64);
         Assert.Null(p.QuantityAvailable);
+    }
+
+    [Fact]
+    public async Task History_limits_the_query_to_the_seller_and_applies_the_filters_in_Odoo()
+    {
+        var odoo = new FakeOdoo((path, _) => path.Contains("search_count") ? "0" : "[]");
+
+        await Gateway(odoo).GetOrdersAsync(new SalesFilter(8, "12", "consumidor"), new PageRequest(1, 10), default);
+
+        // El conteo y la lectura usan exactamente el mismo dominio.
+        string domain = odoo.Calls[0].Body!["domain"]!.ToJsonString();
+        Assert.Equal(domain, odoo.Calls[1].Body!["domain"]!.ToJsonString());
+        Assert.Equal("""[["config_id","=",1],["user_id","=",8],"|",["id","=",12],["name","ilike","12"],"|",["partner_id","=",false],["partner_id.name","ilike","consumidor"]]""",
+            domain.Replace("\u0022", "\""));
+    }
+
+    [Fact]
+    public async Task The_detail_of_a_sale_is_queried_only_among_the_sellers_sales()
+    {
+        var odoo = new FakeOdoo((_, _) => "[]");
+
+        Assert.Null(await Gateway(odoo).GetOrderAsync(40, 8, default));
+
+        Assert.Contains("[\"user_id\",\"=\",8]", odoo.Calls.Single().Body!["domain"]!.ToJsonString());
     }
 
     [Fact]

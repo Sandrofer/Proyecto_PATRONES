@@ -22,6 +22,7 @@ public static class DependencyContainer
         // Casos de uso de la interfaz.
         services.AddSingleton<LoginUseCase>();
         services.AddSingleton<CheckoutUseCase>();
+        services.AddSingleton<CustomerLookupUseCase>();
         return services;
     }
 }

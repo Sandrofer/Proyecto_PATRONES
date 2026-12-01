@@ -4,12 +4,6 @@ using Pos.Shared;
 
 namespace Pos.Application.Customers;
 
-// Puerto de entrada: caso de uso "buscar un cliente por cédula".
-public interface IFindCustomerInputPort
-{
-    Task<CustomerDto> HandleAsync(string identification, CancellationToken ct);
-}
-
 // Busca un cliente en Odoo por su cédula para que el cajero no tenga que volver a escribir el nombre.
 public sealed class FindCustomerInteractor(IPosGateway gateway) : IFindCustomerInputPort
 {

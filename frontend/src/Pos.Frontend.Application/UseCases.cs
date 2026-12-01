@@ -158,13 +158,13 @@ public sealed class CheckoutUseCase(IPosApi api)
 
         if (!result.IsSuccess)
         {
-            // Sin respuesta o error del servidor: no se puede saber si Odoo la registró,
-            // así que se conserva la clave y un reintento no puede duplicar la venta.
-            if (result.IsCommunicationFailure || result.StatusCode >= 500)
+            // Si la respuesta no asegura que se rechazó, no se puede saber si Odoo la registró:
+            // se conserva la clave y un reintento no puede duplicar la venta.
+            if (!IsDefinitiveRejection(result.StatusCode))
                 return new CheckoutResult(false, true,
                     $"{result.Error} No se sabe con certeza si la venta se registró. Pulse «Reintentar»: no se duplicará.", null);
 
-            // Rechazo definitivo (4xx): el siguiente intento es una operación nueva.
+            // Rechazo definitivo: el siguiente intento es una operación nueva.
             PendingOperation = null;
             return new CheckoutResult(false, false, result.FullError, null);
         }
@@ -172,6 +172,10 @@ public sealed class CheckoutUseCase(IPosApi api)
         var registration = result.Value!;
         if (registration.Outcome == SaleRegistrationOutcome.Uncertain)
             return new CheckoutResult(false, true, registration.Message, registration);
+        // Sin la orden de Odoo no hay confirmación, aunque la respuesta parezca correcta.
+        if (!IsConfirmed(registration))
+            return new CheckoutResult(false, true,
+                "No se recibió la confirmación de Odoo. Pulse «Reintentar»: no se duplicará.", null);
 
         // Venta registrada: se limpia todo para empezar una venta nueva.
         PendingOperation = null;
@@ -184,6 +188,14 @@ public sealed class CheckoutUseCase(IPosApi api)
         CustomerRequired = false;
         return new CheckoutResult(true, false, registration.Message, registration);
     }
+
+    // Únicos códigos con los que la API asegura que la venta no se registró. Cualquier otro
+    // (sin respuesta, 401, 408, 409, 429, 5xx o una respuesta ilegible) deja la duda abierta.
+    static bool IsDefinitiveRejection(int? statusCode) => statusCode is 400 or 403 or 404 or 422;
+
+    static bool IsConfirmed(SaleRegistrationDto registration) =>
+        registration.Outcome is SaleRegistrationOutcome.Registered or SaleRegistrationOutcome.AlreadyRegistered
+        && registration.OrderId is > 0;
 
     // Descarta la venta actual y cualquier operación pendiente.
     public void Reset()

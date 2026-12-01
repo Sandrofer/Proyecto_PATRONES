@@ -97,13 +97,13 @@ Cualquier clave puede darse también como variable de entorno (`Odoo__ApiKey`, e
 | Método | Ruta | Propósito |
 |---|---|---|
 | POST | `/api/auth/login` | Login del cajero → JWT |
-| GET | `/api/products?name=&code=` | Catálogo (filtro por nombre y filtro por código o código de barras, combinables) |
+| GET | `/api/products?name=&code=&page=` | Catálogo de 20 en 20 (filtro por nombre y filtro por código o código de barras, combinables) |
 | GET | `/api/pos/sessions/active` | Sesión POS abierta y métodos de pago |
 | GET | `/api/discount-policies` | Políticas de descuento habilitadas |
 | POST | `/api/sales/quote` | Total verificado con precios/impuestos de Odoo (no registra) |
 | POST | `/api/sales` | Registra venta + pago en efectivo. Cabecera **`Idempotency-Key`** obligatoria |
-| GET | `/api/sales` | Historial |
-| GET | `/api/sales/{id}` | Detalle |
+| GET | `/api/sales?page=&receipt=&customer=&cashier=` | Historial de 10 en 10 (`cashier` solo lo aplica a administradores) |
+| GET | `/api/sales/{id}` | Detalle (404 si la venta es de otro cajero) |
 | GET | `/api/customers/{cedula}` | Busca un cliente en Odoo por cédula (400 si la cédula no es válida, 404 si no existe) |
 | GET | `/api/status` | Estado de la integración: Odoo disponible y sesión de caja abierta (siempre 200; "Odoo caído" es una respuesta, no un error) |
 
@@ -115,8 +115,8 @@ Errores en formato ProblemDetails, en español.
 ## Pruebas
 
 ```powershell
-cd backend;  dotnet test tests\Pos.UnitTests                 # 116 pruebas: dominio, casos de uso, adaptador Odoo, login, stock, cédula, arquitectura
-cd frontend; dotnet test tests\Pos.Frontend.UnitTests        # 50 pruebas: carrito (P07), errores de la API (P08), checkout, stock, cliente
+cd backend;  dotnet test tests\Pos.UnitTests                 # 141 pruebas (+7 de volumen, opcionales): dominio, casos de uso, adaptador Odoo, login, stock, cédula, arquitectura
+cd frontend; dotnet test tests\Pos.Frontend.UnitTests        # 70 pruebas: carrito (P07), errores de la API (P08), checkout, stock, cliente
 
 # P09 con Odoo REAL (crea 1 venta en Odoo):
 cd backend; $env:POS_RUN_INTEGRATION="1"; dotnet test tests\Pos.IntegrationTests
@@ -142,6 +142,8 @@ cd backend; $env:POS_RUN_INTEGRATION="1"; dotnet test tests\Pos.IntegrationTests
 | Extra | Caracteres especiales, usuario y decimales del descuento | `InputRulesTests`, `frontend/.../LoginInputTests` |
 | Extra | Cantidades enteras (RN-11) | `WholeQuantityTests`, `frontend/.../CartWholeQuantityTests` |
 | Extra | Login con usuarios de Odoo y permiso de POS | `LoginTests`, `OdooOperatorDirectoryTests` |
+| Extra | Cada cajero ve solo sus ventas; el Administrador, todas | `SalesAccessTests`, `OdooPosGatewayTests` |
+| Extra | Cobro sin confirmación y cédula cambiada durante la búsqueda | `frontend/.../PendingSaleAndLookupTests` |
 
 ### Reglas adicionales
 
@@ -164,6 +166,17 @@ cd backend; $env:POS_RUN_INTEGRATION="1"; dotnet test tests\Pos.IntegrationTests
   Cada política publica sus condiciones (`minimumAmount`, `requiresIdentifiedCustomer`) en
   `GET /api/discount-policies`; el navegador avisa al instante, no aplica el descuento al total
   provisional y deshabilita *Verificar* y *Cobrar*. La API vuelve a comprobarlo (400).
+- **Historial y permisos.** Un cajero (*Punto de venta / Usuario*) ve y abre solo sus ventas; un
+  usuario con rol *Administrador* en Odoo, o con *Punto de venta / Administrador*, ve las de todos
+  los cajeros de este punto de venta y puede filtrar por cajero. La API lo aplica en la consulta a Odoo, también en el detalle. Los filtros
+  buscan en todas las ventas permitidas; la cantidad cuenta todos los resultados y el total y el
+  promedio corresponden a la página visible. El rol se lee al iniciar sesión: si cambia en Odoo,
+  el cajero debe salir y volver a entrar.
+- **Sesión.** Se guarda en el navegador y se mantiene al cerrar la pestaña, hasta *Salir* o hasta
+  que venza el token (8 h). En una caja compartida, use *Salir*.
+- **Cobro sin confirmación (RN-08).** La clave de la operación solo se descarta si la API asegura
+  que no registró la venta (400, 403, 404 o 422). En cualquier otro caso (sin respuesta, 401, 408,
+  409, 429, 5xx, respuesta ilegible o sin orden de Odoo) se conserva para *Reintentar*.
 - **Límites de la venta.** Máximo 999 unidades por producto y 50 productos distintos.
 - **Cliente.** Si se elige *Con cédula*, la cédula y el nombre son obligatorios: la venta no se
   envía en silencio como consumidor final.

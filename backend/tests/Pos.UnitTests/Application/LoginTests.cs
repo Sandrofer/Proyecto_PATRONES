@@ -95,16 +95,21 @@ public class OdooOperatorDirectoryTests
             Directory(odoo).ValidateCredentialsAsync("contador", "ok", default));
     }
 
-    [Fact]
-    public async Task A_cashier_with_Point_of_Sale_rights_is_accepted()
+    [Theory]
+    [InlineData(0, false)] // solo cajero
+    [InlineData(2, true)]  // Punto de venta / Administrador
+    [InlineData(3, true)]  // rol Administrador de Odoo
+    public async Task A_cashier_with_Point_of_Sale_rights_is_accepted(int extraGroupCheck, bool isAdministrator)
     {
+        // Consultas de grupo en orden: cajero, administrador del POS y rol Administrador.
+        int groupChecks = 0;
         var odoo = new FakeOdoo(path =>
             path.Contains("authenticate") ? AuthOk :
-            path.Contains("has_group") ? "true" :
+            path.Contains("has_group") ? (++groupChecks == 1 || groupChecks == extraGroupCheck ? "true" : "false") :
             """[{"id":8,"name":"Cajero 1","login":"cajero1"}]""");
 
         var op = await Directory(odoo).ValidateCredentialsAsync("cajero1", "ok", default);
 
-        Assert.Equal(new Operator(8, "cajero1", "Cajero 1"), op);
+        Assert.Equal(new Operator(8, "cajero1", "Cajero 1", isAdministrator), op);
     }
 }

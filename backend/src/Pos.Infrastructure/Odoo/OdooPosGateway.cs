@@ -23,8 +23,11 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
     static readonly string[] ProductFields =
         ["id", "name", "default_code", "lst_price", "taxes_id", "available_in_pos", "sale_ok", "is_storable", "qty_available"];
 
+    // Nombre con el que el historial muestra las ventas sin cliente.
+    const string AnonymousCustomer = "Consumidor final";
+
     // Busca productos habilitados para el POS, filtrando por nombre y/o código (referencia o código de barras).
-    public async Task<IReadOnlyList<CatalogProduct>> SearchProductsAsync(string? name, string? code, int limit, CancellationToken ct)
+    public async Task<PagedList<CatalogProduct>> SearchProductsAsync(string? name, string? code, PageRequest page, CancellationToken ct)
     {
         var domain = new JsonArray(Cond("available_in_pos", "=", true), Cond("sale_ok", "=", true));
         // Ambos filtros son opcionales y se combinan con AND (los dominios de Odoo se unen con AND por defecto).
@@ -37,8 +40,11 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
             domain.Add(Cond("barcode", "=", code));
         }
 
-        var rows = await SearchReadAsync("product.product", domain, [.. ProductFields, "image_128"], ct, limit, "name asc");
-        return await ToProductsAsync(rows, ct);
+        int total = await CountAsync("product.product", domain, ct);
+        // El id desempata nombres repetidos para que las páginas no se solapen.
+        var rows = await SearchReadAsync("product.product", domain, [.. ProductFields, "image_128"], ct,
+            page.Size, "name asc, id asc", page.Offset);
+        return new PagedList<CatalogProduct>(await ToProductsAsync(rows, ct), total);
     }
 
     // Lee productos por id (para obtener sus precios e impuestos reales).
@@ -165,23 +171,59 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
         return stored;
     }
 
-    // Historial: las últimas órdenes del punto de venta, de la más reciente a la más antigua.
-    public async Task<IReadOnlyList<SaleSummaryDto>> GetRecentOrdersAsync(int limit, CancellationToken ct)
+    // Historial: una página de las órdenes del punto de venta, de la más reciente a la más antigua.
+    public async Task<PagedList<SaleSummaryDto>> GetOrdersAsync(SalesFilter filter, PageRequest page, CancellationToken ct)
     {
-        var rows = await SearchReadAsync("pos.order",
-            new JsonArray(Cond("config_id", "=", _configId)),
-            ["id", "name", "date_order", "state", "amount_total", "session_id", "user_id", "partner_id"], ct, limit, "date_order desc, id desc");
+        var domain = SalesDomain(filter);
+        int total = await CountAsync("pos.order", domain, ct);
+        var rows = await SearchReadAsync("pos.order", domain,
+            ["id", "name", "date_order", "state", "amount_total", "session_id", "user_id", "partner_id"], ct,
+            page.Size, "date_order desc, id desc", page.Offset);
 
-        return rows.Select(r => new SaleSummaryDto(
+        return new PagedList<SaleSummaryDto>(rows.Select(r => new SaleSummaryDto(
             Int(r!["id"]), Str(r["name"]) ?? "", Date(r["date_order"]), Str(r["state"]) ?? "",
-            Dec(r["amount_total"]), Many2OneName(r["session_id"]), Many2OneName(r["user_id"]), Many2OneName(r["partner_id"]))).ToList();
+            Dec(r["amount_total"]), Many2OneName(r["session_id"]), Many2OneName(r["user_id"]), Many2OneName(r["partner_id"]))).ToList(), total);
+    }
+
+    // Traduce el filtro del historial a un dominio de Odoo. Las condiciones se unen con AND
+    // y "|" une con OR las dos condiciones que le siguen.
+    JsonArray SalesDomain(SalesFilter filter)
+    {
+        var domain = new JsonArray(Cond("config_id", "=", _configId));
+        if (filter.SellerUserId is int seller)
+            domain.Add(Cond("user_id", "=", seller));
+        if (filter.Receipt is string receipt)
+        {
+            // Un texto numérico también puede ser el id de la venta.
+            if (int.TryParse(receipt, NumberStyles.None, CultureInfo.InvariantCulture, out int id))
+            {
+                domain.Add("|");
+                domain.Add(Cond("id", "=", id));
+            }
+            domain.Add(Cond("name", "ilike", receipt));
+        }
+        if (filter.Customer is string customer)
+        {
+            // Las ventas sin cliente se muestran como "Consumidor final" y también se pueden buscar así.
+            if (AnonymousCustomer.Contains(customer, StringComparison.OrdinalIgnoreCase))
+            {
+                domain.Add("|");
+                domain.Add(Cond("partner_id", "=", false));
+            }
+            domain.Add(Cond("partner_id.name", "ilike", customer));
+        }
+        if (filter.Cashier is string cashier)
+            domain.Add(Cond("user_id.name", "ilike", cashier));
+        return domain;
     }
 
     // Detalle de una orden: cabecera, cédula del cliente, líneas, pagos y datos de la compañía.
-    public async Task<SaleDetailDto?> GetOrderAsync(int orderId, CancellationToken ct)
+    public async Task<SaleDetailDto?> GetOrderAsync(int orderId, int? sellerUserId, CancellationToken ct)
     {
-        var rows = await SearchReadAsync("pos.order",
-            new JsonArray(Cond("id", "=", orderId), Cond("config_id", "=", _configId)),
+        // El vendedor forma parte de la consulta: una venta ajena no llega a leerse.
+        var domain = SalesDomain(new SalesFilter(sellerUserId));
+        domain.Add(Cond("id", "=", orderId));
+        var rows = await SearchReadAsync("pos.order", domain,
             ["id", "name", "date_order", "state", "amount_total", "amount_tax", "amount_paid", "amount_return", "session_id", "user_id", "partner_id", "company_id"], ct, 1);
         if (rows.Count == 0)
             return null;
@@ -292,18 +334,24 @@ public sealed class OdooPosGateway(OdooJson2Client odoo, IOptions<OdooOptions> o
 
     // Consulta genérica a Odoo (search_read): modelo, filtro (dominio), campos, límite y orden.
     async Task<JsonArray> SearchReadAsync(string model, JsonArray domain, string[] fields, CancellationToken ct,
-        int? limit = null, string? order = null)
+        int? limit = null, string? order = null, int offset = 0)
     {
         var args = new JsonObject
         {
-            ["domain"] = domain,
+            // Se copia porque un mismo dominio puede usarse primero para contar y luego para leer.
+            ["domain"] = domain.DeepClone(),
             ["fields"] = new JsonArray(fields.Select(f => (JsonNode)f).ToArray())
         };
         if (limit is not null) args["limit"] = limit;
         if (order is not null) args["order"] = order;
+        if (offset > 0) args["offset"] = offset;
 
         return await odoo.CallAsync(model, "search_read", args, ct) as JsonArray ?? [];
     }
+
+    // Cuenta los registros que cumplen el dominio (para saber cuántas páginas hay).
+    async Task<int> CountAsync(string model, JsonArray domain, CancellationToken ct) =>
+        Int(await odoo.CallAsync(model, "search_count", new JsonObject { ["domain"] = domain.DeepClone() }, ct));
 
     // Convierte una fila de orden de Odoo en la orden registrada del dominio.
     static RegisteredOrder ToRegisteredOrder(JsonNode row) =>
