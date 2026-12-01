@@ -8,7 +8,7 @@ namespace Pos.Infrastructure.Odoo;
 // permisos en Odoo (Ajustes > Usuarios); esta API no guarda ninguna lista de usuarios.
 //  1. Odoo comprueba usuario + contraseña.
 //  2. Con la API key de integración se comprueba el grupo "Punto de venta / Usuario".
-public sealed class OdooOperatorDirectory(OdooJson2Client odoo) : IOperatorDirectory
+public sealed class OdooOperatorDirectory(OdooJson2Client odoo, LoginAttempts attempts) : IOperatorDirectory
 {
     // Grupo de Odoo que da permiso de usar el punto de venta.
     public const string PosUserGroup = "point_of_sale.group_pos_user";
@@ -16,13 +16,20 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo) : IOperatorDirec
     // "Punto de venta / Administrador" o el rol "Administrador" del usuario en Odoo.
     public const string PosManagerGroup = "point_of_sale.group_pos_manager";
     public const string SystemAdministratorGroup = "base.group_system";
+    // Permiso para gestionar usuarios ("Permisos de acceso"); el rol Administrador lo incluye.
+    public const string AccessRightsGroup = "base.group_erp_manager";
 
     public async Task<Operator?> ValidateCredentialsAsync(string username, string password, CancellationToken ct)
     {
         // Paso 1: Odoo valida usuario y contraseña (null = credenciales incorrectas).
         int? uid = await odoo.AuthenticateAsync(username, password, ct);
         if (uid is null)
+        {
+            await RegisterFailureAsync(username, ct);
             return null;
+        }
+        // Un acierto reinicia el contador de fallos.
+        attempts.Reset(username);
 
         // Paso 2: el usuario debe pertenecer al grupo de Punto de venta.
         if (!await HasGroupAsync(uid.Value, PosUserGroup, ct))
@@ -39,6 +46,26 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo) : IOperatorDirec
         string name = user?["name"]?.GetValue<string>() ?? login;
 
         return new Operator(uid.Value, login, name, isAdministrator);
+    }
+
+    // Al tercer fallo seguido archiva al usuario; el administrador lo desarchiva en Odoo.
+    // Un usuario archivado ya no aparece en la búsqueda ni puede autenticarse.
+    async Task RegisterFailureAsync(string username, CancellationToken ct)
+    {
+        var rows = await odoo.CallAsync("res.users", "search_read",
+            new { domain = new object[] { new object[] { "login", "=", username } }, fields = new[] { "id" } }, ct)
+            as JsonArray;
+        if (rows?.FirstOrDefault()?["id"]?.GetValue<int>() is not int id)
+            return;
+
+        // No se archivan los administradores (el usuario de integración también lo es).
+        if (await HasGroupAsync(id, AccessRightsGroup, ct) || attempts.AddFailure(username) < LoginAttempts.Maximum)
+            return;
+
+        await odoo.CallAsync("res.users", "write", new { ids = new[] { id }, vals = new { active = false } }, ct);
+        // El contador queda en 0 para cuando lo desarchiven.
+        attempts.Reset(username);
+        throw new OperatorBlockedException();
     }
 
     // Pregunta a Odoo si el usuario pertenece a un grupo.

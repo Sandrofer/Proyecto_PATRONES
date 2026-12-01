@@ -100,7 +100,10 @@ if not user:
     })
 # Creación de contactos: la API registra en Odoo a los clientes (identificados por cédula).
 partner_manager_group = env.ref('base.group_partner_manager')
-user.write({groups_field: [(4, pos_user_group.id), (4, stock_user_group.id), (4, partner_manager_group.id)]})
+# "Permisos de acceso": necesario para archivar usuarios tras 3 contraseñas incorrectas.
+access_rights_group = env.ref('base.group_erp_manager')
+user.write({groups_field: [(4, pos_user_group.id), (4, stock_user_group.id), (4, partner_manager_group.id),
+                           (4, access_rights_group.id)]})
 
 # 6. Abre una sesión del POS si no hay ninguna.
 session = env['pos.session'].search([('config_id', '=', config.id), ('state', '!=', 'closed')], limit=1)

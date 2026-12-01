@@ -74,6 +74,7 @@ public static class DependencyContainer
         // Seguridad: acceso al contexto HTTP, directorio de cajeros (Odoo), emisor de tokens y cajero actual.
         services.AddHttpContextAccessor();
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<LoginAttempts>();
         services.AddScoped<IOperatorDirectory, OdooOperatorDirectory>();
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
         services.AddScoped<ICurrentOperator, HttpContextCurrentOperator>();

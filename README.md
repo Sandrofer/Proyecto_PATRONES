@@ -49,6 +49,11 @@ permiso **Usuario**. Para quitar el acceso basta con archivar el usuario o quita
 La API valida la contraseña con Odoo, comprueba el grupo `point_of_sale.group_pos_user`
 (sin él responde 403) y registra cada venta a nombre del cajero (`user_id` del pedido).
 
+**Bloqueo por intentos fallidos.** Con 3 contraseñas incorrectas seguidas la API archiva al usuario;
+un administrador lo desbloquea desarchivándolo en Odoo. Para eso `pos_integration` tiene el grupo
+*Permisos de acceso*, que permite gestionar usuarios: proteja bien su API key. Los administradores no
+se archivan. El contador vive en memoria y no se cierran las sesiones ya abiertas.
+
 `odoo-setup.ps1` crea (sin duplicar si se repite): impuesto **IVA 15 %**, 4 productos vendibles
 (+1 retirado para la prueba P04) con stock, método de pago **Efectivo**, el punto de venta
 **Cafetería - Caja 1**, una **sesión abierta**, el usuario de integración `pos_integration`

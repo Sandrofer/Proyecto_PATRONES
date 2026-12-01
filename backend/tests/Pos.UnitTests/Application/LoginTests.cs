@@ -71,7 +71,8 @@ public class OdooOperatorDirectoryTests
     {
         var options = Options.Create(new OdooOptions { ApiKey = "k", Database = "pos", PosConfigId = 1 });
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://odoo.test/") };
-        return new OdooOperatorDirectory(new OdooJson2Client(http, options, NullLogger<OdooJson2Client>.Instance));
+        return new OdooOperatorDirectory(new OdooJson2Client(http, options, NullLogger<OdooJson2Client>.Instance),
+            new LoginAttempts());
     }
 
     const string AuthOk = """{"jsonrpc":"2.0","result":{"uid":8}}""";
@@ -80,10 +81,31 @@ public class OdooOperatorDirectoryTests
     [Fact]
     public async Task Odoo_access_denied_means_wrong_credentials()
     {
-        var odoo = new FakeOdoo(_ => AuthDenied);
+        var odoo = new FakeOdoo(path => path.Contains("authenticate") ? AuthDenied : "[]");
 
-        Assert.Null(await Directory(odoo).ValidateCredentialsAsync("cajero1", "mal", default));
-        Assert.Single(odoo.Paths);
+        Assert.Null(await Directory(odoo).ValidateCredentialsAsync("nadie", "mal", default));
+        Assert.DoesNotContain(odoo.Paths, p => p.EndsWith("write"));
+    }
+
+    [Theory]
+    [InlineData("false", true)] // cajero: se archiva al tercer fallo
+    [InlineData("true", false)] // administrador: nunca se archiva
+    public async Task Third_wrong_password_archives_only_non_administrators(string isAdministrator, bool archived)
+    {
+        var odoo = new FakeOdoo(path =>
+            path.Contains("authenticate") ? AuthDenied :
+            path.Contains("search_read") ? """[{"id":8}]""" :
+            path.Contains("has_group") ? isAdministrator : "true");
+        var directory = Directory(odoo);
+
+        Assert.Null(await directory.ValidateCredentialsAsync("cajero1", "mal", default));
+        Assert.Null(await directory.ValidateCredentialsAsync("cajero1", "mal", default));
+        Assert.DoesNotContain(odoo.Paths, p => p.EndsWith("write"));
+
+        var error = await Record.ExceptionAsync(() => directory.ValidateCredentialsAsync("cajero1", "mal", default));
+
+        Assert.Equal(archived, error is OperatorBlockedException);
+        Assert.Equal(archived, odoo.Paths.Any(p => p.EndsWith("write")));
     }
 
     [Fact]
