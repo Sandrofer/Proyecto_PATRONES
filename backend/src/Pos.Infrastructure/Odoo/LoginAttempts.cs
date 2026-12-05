@@ -8,10 +8,23 @@ public sealed class LoginAttempts
 {
     public const int Maximum = 3;
 
-    readonly ConcurrentDictionary<string, int> _failures = new();
+    private readonly Dictionary<string, int> _failures = new();
+    private readonly object _lock = new();
 
-    // Suma un fallo y devuelve cuántos van.
-    public int AddFailure(string username) => _failures.AddOrUpdate(username, 1, (_, count) => count + 1);
+    public int AddFailure(string username)
+    {
+        lock (_lock)
+        {
+            _failures.TryGetValue(username, out var count);
+            return _failures[username] = count + 1;
+        }
+    }
 
-    public void Reset(string username) => _failures.TryRemove(username, out _);
+    public void Reset(string username)
+    {
+        lock (_lock)
+        {
+            _failures.Remove(username);
+        }
+    }
 }
