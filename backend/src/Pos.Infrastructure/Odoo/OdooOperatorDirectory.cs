@@ -58,14 +58,15 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo, LoginAttempts at
         if (rows?.FirstOrDefault()?["id"]?.GetValue<int>() is not int id)
             return;
 
-        // No se archivan los administradores (el usuario de integración también lo es).
-        if (await HasGroupAsync(id, AccessRightsGroup, ct) || attempts.AddFailure(username) < LoginAttempts.Maximum)
-            return;
-
-        await odoo.CallAsync("res.users", "write", new { ids = new[] { id }, vals = new { active = false } }, ct);
-        // El contador queda en 0 para cuando lo desarchiven.
-        attempts.Reset(username);
-        throw new OperatorBlockedException();
+        // Suma el intento y verifica si debe bloquearse
+        int failureCount = attempts.AddFailure(username);
+        if (failureCount >= LoginAttempts.Maximum)
+        {
+            await odoo.CallAsync("res.users", "write",
+                new { ids = new[] { id }, vals = new { active = false } }, ct);
+            attempts.Reset(username);
+            throw new OperatorBlockedException();
+        }
     }
 
     // Pregunta a Odoo si el usuario pertenece a un grupo.
