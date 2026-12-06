@@ -23,7 +23,7 @@ public sealed class OperatorNotAuthorizedException()
 
 // Usuario archivado por intentos fallidos; un administrador lo desarchiva en Odoo (403).
 public sealed class OperatorBlockedException()
-    : Exception("Usuario bloqueado por intentos fallidos. Contacte al administrador.");
+    : Exception("Usuario bloqueado por 3 intentos fallidos.");
 
 // Otra solicitud con la misma Idempotency-Key sigue ejecutándose (409).
 public sealed class OperationInProgressException()
