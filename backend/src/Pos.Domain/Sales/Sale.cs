@@ -12,7 +12,7 @@ public sealed class Sale
     public const int MaxQuantityPerLine = 999;
     // Máximo de productos distintos en una venta.
     public const int MaxLines = 50;
-
+    public const int MaxTotalUnits = 20; 
     // Líneas de la venta; solo se modifican desde los métodos de esta clase.
     readonly List<SaleLine> _lines = [];
 
@@ -62,10 +62,13 @@ public sealed class Sale
         var existing = _lines.FirstOrDefault(l => l.Product.Id == product.Id);
         decimal total = quantity + (existing?.Quantity ?? 0);
 
+
         if (total > MaxQuantityPerLine)
             throw new DomainException($"La cantidad de '{product.Name}' no puede superar {MaxQuantityPerLine} unidades por venta.");
         if (existing is null && _lines.Count >= MaxLines)
             throw new DomainException($"Una venta admite como máximo {MaxLines} productos distintos.");
+        if (_lines.Sum(l => l.Quantity) + quantity >  MaxTotalUnits)
+            throw new DomainException($"Una venta admite como máximo {MaxTotalUnits} unidades en total.");
 
         // RN-09: un producto con inventario no se puede vender por encima del stock que informa Odoo.
         // (QuantityAvailable es null para servicios/consumibles sin control de stock.)

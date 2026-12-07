@@ -7,6 +7,7 @@ public sealed class Cart
     // Mismos límites que la API (una venta es de mostrador, no un pedido al por mayor).
     public const int MaxQuantityPerLine = 999;
     public const int MaxLines = 50;
+    public const int MaxTotalUnits = 20;
 
     readonly List<CartLine> _lines = [];
 
@@ -25,6 +26,11 @@ public sealed class Cart
             throw new InvalidOperationException($"Una venta admite como máximo {MaxLines} productos distintos.");
         EnsureValidQuantity(quantity + (index >= 0 ? _lines[index].Quantity : 0));
         EnsureStock(product, quantity + (index >= 0 ? _lines[index].Quantity : 0));
+
+        decimal totalUnits = _lines.Sum(l => l.Quantity) + quantity;
+        if (totalUnits > MaxTotalUnits)
+            throw new InvalidOperationException($"Una venta admite como máximo {MaxTotalUnits} unidades en total.");
+
         if (index >= 0)
             _lines[index] = _lines[index] with { Quantity = _lines[index].Quantity + quantity };
         else
@@ -39,6 +45,11 @@ public sealed class Cart
         int index = _lines.FindIndex(l => l.Product.Id == productId);
         if (index < 0)
             throw new InvalidOperationException("El producto no está en el carrito.");
+
+        decimal totalUnits = _lines.Sum(l => l.Quantity) - _lines[index].Quantity + quantity;
+        if (totalUnits > MaxTotalUnits)
+            throw new InvalidOperationException($"Una venta admite como máximo {MaxTotalUnits} unidades en total.");
+
         EnsureStock(_lines[index].Product, quantity);
         _lines[index] = _lines[index] with { Quantity = quantity };
         Changed?.Invoke();
