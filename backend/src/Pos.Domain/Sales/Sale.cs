@@ -4,13 +4,6 @@ using Pos.Domain.Discounts;
 
 namespace Pos.Domain.Sales;
 
-// Estados posibles de una venta: se está armando o ya fue confirmada.
-public enum SaleStatus
-{
-    InPreparation,
-    Confirmed
-}
-
 // Raíz del agregado de una venta del POS. Protege las reglas de negocio RN-01,
 // RN-02, RN-04, RN-05 y RN-06; nada desde afuera puede modificar sus líneas directamente.
 public sealed class Sale
@@ -153,10 +146,3 @@ public sealed class Sale
             throw new DomainException("La venta ya fue confirmada y no puede modificarse.");
     }
 }
-
-// Resultado del cálculo de una venta: detalle por línea, subtotal sin IVA, IVA y total.
-public sealed record SaleTotals(
-    IReadOnlyList<SaleLineAmounts> Lines,
-    decimal AmountUntaxed,
-    decimal AmountTax,
-    decimal AmountTotal);

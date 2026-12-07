@@ -2,19 +2,6 @@ using Pos.Shared;
 
 namespace Pos.Frontend.Application;
 
-// Estado de la conexión del POS.
-public enum ConnectionStatus
-{
-    Unknown,
-    Online,
-    // La API responde pero Odoo no (503 o chequeo de estado).
-    OdooDown,
-    // Odoo responde pero no hay una sesión de caja abierta.
-    NoSession,
-    // El navegador no puede alcanzar la API .NET en absoluto.
-    ApiDown
-}
-
 // Único lugar donde el frontend sabe si puede cobrar. Lo alimenta cada
 // respuesta de la API (HttpPosApi informa de inmediato los 503 y los fallos de red)
 // y el chequeo periódico de estado; las pantallas se suscriben a Changed.
@@ -93,24 +80,5 @@ public sealed class ConnectivityState
         SessionName = sessionName;
         if (changed || wasDown)
             Changed?.Invoke();
-    }
-}
-
-// Chequeo periódico: cada 20 s mientras todo va bien, cada 5 s mientras está caído.
-public sealed class SystemStatusUseCase(IPosApi api, ConnectivityState state)
-{
-    public static readonly TimeSpan NormalInterval = TimeSpan.FromSeconds(20);
-    public static readonly TimeSpan DownInterval = TimeSpan.FromSeconds(5);
-
-    // Tiempo de espera hasta el próximo chequeo, según el estado actual.
-    public TimeSpan NextInterval => state.Status == ConnectionStatus.Online ? NormalInterval : DownInterval;
-
-    // Consulta el estado a la API y lo aplica al estado de conexión.
-    public async Task CheckAsync()
-    {
-        var result = await api.GetSystemStatusAsync();
-        if (result.IsSuccess)
-            state.Apply(result.Value!);
-        // Los fallos ya fueron informados por HttpPosApi mediante Observe.
     }
 }

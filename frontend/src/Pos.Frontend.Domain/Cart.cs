@@ -1,33 +1,5 @@
 namespace Pos.Frontend.Domain;
 
-// Datos del producto que necesita el carrito. Los precios son los que Odoo informó a través de la API.
-// QuantityAvailable: stock informado por Odoo; null = sin control de stock.
-public sealed record CartProduct(int Id, string Name, string? Code, decimal UnitPrice, decimal TaxPercent, bool TaxIncluded,
-    decimal? QuantityAvailable = null)
-{
-    // Un producto con stock cero o negativo está agotado.
-    public bool IsOutOfStock => QuantityAvailable is <= 0;
-}
-
-// Una línea del carrito: un producto y su cantidad.
-public sealed record CartLine(CartProduct Product, decimal Quantity)
-{
-    // Subtotal de la línea con IVA, sin descuento.
-    public decimal Subtotal => Taxes(Product, Product.UnitPrice * Quantity).Total;
-
-    // Calcula subtotal sin IVA, IVA y total de un monto; si el IVA ya viene incluido en el precio, lo separa.
-    internal static (decimal Untaxed, decimal Tax, decimal Total) Taxes(CartProduct product, decimal amount)
-    {
-        decimal untaxed = product.TaxIncluded ? amount / (1 + product.TaxPercent / 100m) : amount;
-        decimal tax = Math.Round(untaxed * product.TaxPercent / 100m, 2, MidpointRounding.AwayFromZero);
-        untaxed = Math.Round(untaxed, 2, MidpointRounding.AwayFromZero);
-        return (untaxed, tax, untaxed + tax);
-    }
-}
-
-// Totales del carrito: subtotal sin IVA, IVA y total.
-public sealed record CartTotals(decimal Untaxed, decimal Tax, decimal Total);
-
 // Carrito de una venta en preparación. C# puro: sin Blazor ni HTTP (RNF-02).
 // El total es provisional; la API lo recalcula con los datos de Odoo.
 public sealed class Cart

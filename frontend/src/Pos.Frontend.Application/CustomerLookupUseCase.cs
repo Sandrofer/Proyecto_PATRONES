@@ -1,20 +1,5 @@
 namespace Pos.Frontend.Application;
 
-// Resultado de buscar un cliente mientras el cajero escribe la cédula.
-public enum CustomerLookupStatus
-{
-    // La cédula cambió mientras se consultaba: este resultado ya no sirve.
-    Outdated,
-    // La cédula está incompleta o no es válida: no se consulta.
-    NotSearched,
-    // El cliente existe en Odoo y se completó su nombre.
-    Found,
-    // Cliente nuevo.
-    NotFound,
-    // No se pudo consultar.
-    Failed
-}
-
 // Caso de uso: al cambiar la cédula, completar el nombre si el cliente ya existe en Odoo.
 // Una respuesta que llega tarde nunca pisa los datos de otra cédula.
 public sealed class CustomerLookupUseCase(IPosApi api, SaleDraft sale)

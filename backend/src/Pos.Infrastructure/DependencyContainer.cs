@@ -9,20 +9,6 @@ using Pos.Infrastructure.Security;
 
 namespace Pos.Infrastructure;
 
-// Opciones de las políticas de descuento (sección "Discounts" de la configuración).
-public sealed class DiscountOptions
-{
-    public const string Section = "Discounts";
-    // Máximo del descuento manual, en %.
-    public decimal ManualMaxPercent { get; set; } = 10m;
-    // Compra mínima para el descuento por volumen.
-    public decimal VolumeMinimumAmount { get; set; } = 100m;
-    // Porcentaje del descuento por volumen.
-    public decimal VolumePercent { get; set; } = 5m;
-    // Porcentaje del descuento de estudiante.
-    public decimal StudentPercent { get; set; } = 10m;
-}
-
 public static class DependencyContainer
 {
     // Registra en el contenedor de dependencias los adaptadores de la capa Infrastructure.

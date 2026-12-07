@@ -222,7 +222,7 @@ siguiente chequeo; la recuperación es automática. + Los casos de uso no saben 
 idempotencia (D3) sigue garantizando que reintentar no duplica. − Una petición liviana cada 20 s
 por caja abierta; − el estado vive en memoria de cada navegador (suficiente para una caja).
 
-**Código.** `GetSystemStatusInteractor.cs`, `frontend/.../Connectivity.cs`, `HttpPosApi.cs`,
+**Código.** `GetSystemStatusInteractor.cs`, `frontend/.../ConnectivityState.cs`, `SystemStatusUseCase.cs`, `HttpPosApi.cs`,
 `MainLayout.razor`. **Prueba.** `SystemStatusTests`, `ConnectivityTests` y la prueba real con
 `docker stop/start pos-odoo-web` (aviso en ~8 s, recuperación sola).
 

@@ -9,23 +9,6 @@ using Pos.Application;
 
 namespace Pos.Infrastructure.Odoo;
 
-// Opciones de conexión a Odoo (sección "Odoo" de la configuración).
-public sealed class OdooOptions
-{
-    public const string Section = "Odoo";
-
-    // Dirección base de Odoo.
-    public string BaseUrl { get; set; } = "http://localhost:8069";
-    // Nombre de la base de datos de Odoo.
-    public string Database { get; set; } = "pos";
-    // Secreto: se entrega por user-secrets o variables de entorno, nunca en Git.
-    public string ApiKey { get; set; } = "";
-    // Id de la configuración del punto de venta en Odoo.
-    public int PosConfigId { get; set; }
-    // Tiempo máximo de espera de una llamada a Odoo.
-    public int TimeoutSeconds { get; set; } = 15;
-}
-
 // Cliente delgado de la API externa JSON-2 de Odoo:
 //   POST {BaseUrl}/json/2/{model}/{method}  con los argumentos con nombre en JSON.
 // Traduce los problemas de transporte en excepciones de Application, de modo que los
