@@ -57,6 +57,12 @@ public static class DependencyContainer
             return new VolumeDiscountPolicy(d.VolumeMinimumAmount, d.VolumePercent);
         });
 
+        services.AddSingleton<IDiscountPolicy>(sp =>
+        {
+            var d = sp.GetRequiredService<IOptions<DiscountOptions>>().Value;
+            return new SeniorDiscountPolicy(d.MinimumAmountForSeniorDiscount, d.SeniorPercent);
+        });
+
         // Seguridad: acceso al contexto HTTP, directorio de cajeros (Odoo), emisor de tokens y cajero actual.
         services.AddHttpContextAccessor();
         services.AddSingleton(TimeProvider.System);

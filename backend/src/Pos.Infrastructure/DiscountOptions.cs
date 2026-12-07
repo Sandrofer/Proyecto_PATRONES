@@ -17,8 +17,10 @@ public sealed class DiscountOptions
     public decimal ManualMaxPercent { get; set; } = 10m;
     // Compra mínima para el descuento por volumen.
     public decimal VolumeMinimumAmount { get; set; } = 100m;
+    public decimal MinimumAmountForSeniorDiscount { get; set; } = 5m;
     // Porcentaje del descuento por volumen.
     public decimal VolumePercent { get; set; } = 5m;
     // Porcentaje del descuento de estudiante.
     public decimal StudentPercent { get; set; } = 10m;
+    public decimal SeniorPercent { get; set; } = 8m;
 }
