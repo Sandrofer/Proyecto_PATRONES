@@ -145,4 +145,13 @@ public sealed class Sale
         if (Status != SaleStatus.InPreparation)
             throw new DomainException("La venta ya fue confirmada y no puede modificarse.");
     }
+
+    public bool RequiresApproval()
+    {
+        if (_lines.Count % 2 == 0 && CalculateTotals().AmountTotal > 20m)
+        {
+            return true;
+        }
+        return false;
+    }
 }

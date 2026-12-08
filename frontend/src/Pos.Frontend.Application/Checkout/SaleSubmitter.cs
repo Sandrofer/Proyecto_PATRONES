@@ -28,7 +28,7 @@ public sealed class SaleSubmitter(IPosApi api)
         }
 
         var registration = result.Value!;
-        if (registration.Outcome == SaleRegistrationOutcome.Uncertain)
+        if (registration.Outcome == SaleRegistrationOutcome.Uncertain || registration.Outcome == SaleRegistrationOutcome.Blocked)
             return new CheckoutResult(false, true, registration.Message, registration);
         // Sin la orden de Odoo no hay confirmación, aunque la respuesta parezca correcta.
         if (!IsConfirmed(registration))

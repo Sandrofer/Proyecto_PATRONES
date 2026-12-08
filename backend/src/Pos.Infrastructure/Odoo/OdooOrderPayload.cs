@@ -19,6 +19,7 @@ static class OdooOrderPayload
 
         // Líneas de la orden: producto, cantidad, precio, descuento, subtotales e impuestos.
         var lines = new JsonArray();
+        lines.Add(new JsonArray(5, 0, 0));
         foreach (var amounts in totals.Lines)
         {
             var product = sale.Lines.First(l => l.Product.Id == amounts.ProductId).Product;

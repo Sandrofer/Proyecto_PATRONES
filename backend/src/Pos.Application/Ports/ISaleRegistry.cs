@@ -8,4 +8,7 @@ public interface ISaleRegistry
     Task<RegisteredOrder?> FindOrderByReferenceAsync(Guid reference, CancellationToken ct);
     // Registra en Odoo la venta ya pagada.
     Task<RegisteredOrder> SubmitPaidOrderAsync(OrderSubmission submission, CancellationToken ct);
+    // null = no hay borrador; false = bloqueada; true = desbloqueada.
+    Task<bool?> FindHeldOrderAsync(Guid reference, CancellationToken ct);
+    Task SubmitHeldOrderAsync(OrderSubmission submission, CancellationToken ct);
 }

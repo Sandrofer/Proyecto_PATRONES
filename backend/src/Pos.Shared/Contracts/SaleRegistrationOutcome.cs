@@ -8,5 +8,7 @@ public enum SaleRegistrationOutcome
     // La misma Idempotency-Key ya estaba registrada; no se creó una orden nueva.
     AlreadyRegistered,
     // Odoo no respondió a tiempo: el resultado es desconocido, reintente con la misma clave.
-    Uncertain
+    Uncertain,
+
+    Blocked
 }

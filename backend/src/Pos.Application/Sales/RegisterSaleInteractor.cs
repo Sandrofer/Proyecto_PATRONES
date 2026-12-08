@@ -34,7 +34,7 @@ public sealed class RegisterSaleInteractor(
         {
             var result = await RegisterAsync(idempotencyKey, request, ct);
             // Un resultado incierto no se guarda como completado: se libera para poder consultar de nuevo.
-            if (result.Outcome == SaleRegistrationOutcome.Uncertain)
+            if (result.Outcome == SaleRegistrationOutcome.Uncertain || result.Outcome == SaleRegistrationOutcome.Blocked)
                 idempotencyStore.Release(idempotencyKey);
             else
                 idempotencyStore.Complete(idempotencyKey, result);
@@ -79,13 +79,14 @@ public sealed class RegisterSaleInteractor(
         {
             sale.Confirm();
         }
+
         catch (DomainException ex)
         {
             throw ValidationException.For("sale", ex.Message);
         }
 
-        // Se valida el efectivo recibido contra el total real calculado por el servidor.
-        var totals = sale.CalculateTotals();
+    // Se valida el efectivo recibido contra el total real calculado por el servidor.
+    var totals = sale.CalculateTotals();
         CashTender cash;
         try
         {
@@ -98,6 +99,23 @@ public sealed class RegisterSaleInteractor(
 
         var submission = new OrderSubmission(sale, totals, session, paymentMethod,
             currentOperator.Name, currentOperator.OdooUserId, cash);
+        if (sale.RequiresApproval())
+        {
+            bool? unlocked = await registry.FindHeldOrderAsync(reference, ct);
+
+            if (unlocked == null)
+            {
+                await registry.SubmitHeldOrderAsync(submission, ct);
+            }
+
+            if (unlocked != true)
+            {
+                return new SaleRegistrationDto(
+                    SaleRegistrationOutcome.Blocked,
+                    "Venta enviada a Odoo. Requiere desbloqueo del administrador.",
+                    null, null, null, null, null);
+            }
+        }
 
         try
         {

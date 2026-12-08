@@ -54,6 +54,41 @@ public sealed class OdooSaleRegistry(OdooJson2Client odoo, OdooCustomerGateway c
         return rows.Count == 0 ? null : ToRegisteredOrder(rows[0]!);
     }
 
+    public async Task<bool?> FindHeldOrderAsync(Guid reference, CancellationToken ct)
+    {
+        var rows = await odoo.SearchReadAsync("pos.order",
+            new JsonArray(Cond("uuid", "=", reference.ToString()), Cond("state", "=", "draft")),
+            ["x_desbloqueada"], ct, 1);
+
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        return Bool(rows[0]!["x_desbloqueada"]);
+    }
+
+    public async Task SubmitHeldOrderAsync(OrderSubmission submission, CancellationToken ct)
+    {
+        var sale = submission.Sale;
+
+        int? partnerId = null;
+        if (sale.Customer is not null)
+        {
+            partnerId = await customers.FindOrCreateAsync(sale.Customer.Identification.Value, sale.Customer.Name, ct);
+        }
+
+        var order = OdooOrderPayload.Build(submission, partnerId);
+
+        // Borrador: sin pago.
+        order["state"] = "draft";
+        order["amount_paid"] = 0;
+        order["amount_return"] = 0;
+        order["payment_ids"] = new JsonArray();
+
+        await odoo.CallAsync("pos.order", "sync_from_ui", new { orders = new JsonArray(order) }, ct);
+    }
+
     // Convierte una fila de orden de Odoo en la orden registrada del dominio.
     static RegisteredOrder ToRegisteredOrder(JsonNode row) =>
         new(Int(row["id"]), Str(row["name"]) ?? "", Str(row["state"]) ?? "", Dec(row["amount_total"]), Dec(row["amount_return"]));
