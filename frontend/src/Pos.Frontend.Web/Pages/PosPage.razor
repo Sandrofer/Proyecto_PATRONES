@@ -34,6 +34,7 @@
                 </label>
             </div>
             <Alert Message="@DiscountError" Kind="warn" />
+            <Alert Message="@SaleRules.ValidateCustomerLimit(Draft)" Kind="warn" />
 
             @if (!Draft.Cart.IsEmpty && SelectedPaymentIsCash)
             {

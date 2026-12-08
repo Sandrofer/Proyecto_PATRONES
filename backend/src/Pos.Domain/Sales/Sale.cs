@@ -12,7 +12,7 @@ public sealed class Sale
     public const int MaxQuantityPerLine = 999;
     // Máximo de productos distintos en una venta.
     public const int MaxLines = 50;
-
+    public const decimal MaxAmountWithoutCustomer = 20m;
     // Líneas de la venta; solo se modifican desde los métodos de esta clase.
     readonly List<SaleLine> _lines = [];
 
@@ -119,7 +119,8 @@ public sealed class Sale
             throw new DomainException("La venta debe contener al menos un producto.");
         if (CalculateTotals().AmountTotal < 0)
             throw new DomainException("El total de la venta no puede ser negativo.");
-
+        if (Customer is null && CalculateTotals().AmountTotal > MaxAmountWithoutCustomer)
+            throw new DomainException($"La venta con un monto superior a {MaxAmountWithoutCustomer} requieren un cliente");
         Status = SaleStatus.Confirmed;
     }
 
