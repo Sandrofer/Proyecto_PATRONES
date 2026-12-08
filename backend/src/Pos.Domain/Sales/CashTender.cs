@@ -7,6 +7,7 @@ public sealed record CashTender
     // Una venta de mostrador nunca devuelve más de un billete de $100 de vuelto; un
     // monto mayor casi siempre es un error de digitación (p. ej. 500 en vez de 5.00).
     public const decimal MaxChange = 100m;
+    public const decimal MaxChangeWithoutCustomer = 20m;
 
     // Total que debe pagar el cliente.
     public decimal AmountDue { get; }
@@ -22,7 +23,7 @@ public sealed record CashTender
     }
 
     // tendered null = el cliente pagó el monto exacto.
-    public static CashTender Create(decimal amountDue, decimal? tendered)
+    public static CashTender Create(decimal amountDue, decimal? tendered, bool hasIdentifiedCustomer=true)
     {
         if (amountDue < 0)
             throw new DomainException("El total a cobrar no puede ser negativo.");
@@ -36,6 +37,8 @@ public sealed record CashTender
             throw new DomainException($"El efectivo recibido ($ {amount:N2}) no cubre el total ($ {amountDue:N2}).");
         if (amount - amountDue > MaxChange)
             throw new DomainException($"El vuelto no puede superar $ {MaxChange:N2}: revise el efectivo recibido.");
+        if(!hasIdentifiedCustomer && amount - amountDue > MaxChangeWithoutCustomer)
+            throw new DomainException($"Para un vuelto mayor a {MaxChangeWithoutCustomer:N2}: debe identificar al cliente.");
         return new CashTender(amountDue, amount);
     }
 }

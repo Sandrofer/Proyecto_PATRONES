@@ -13,6 +13,8 @@ public sealed class Sale
     // Máximo de productos distintos en una venta.
     public const int MaxLines = 50;
 
+   
+
     // Líneas de la venta; solo se modifican desde los métodos de esta clase.
     readonly List<SaleLine> _lines = [];
 
@@ -105,8 +107,14 @@ public sealed class Sale
         var decision = policy.Evaluate(new DiscountContext(CalculateTotals(0m).AmountTotal, requestedPercent,
             HasIdentifiedCustomer: Customer is not null));
         if (!decision.IsApproved)
+        {
             throw new DomainException(decision.RejectionReason!);
+        } 
 
+        if (decision.Percent > 0 && _lines.Count < 2)
+        {
+           throw new DomainException("El descuento solo se aplica a ventas con 2 o más productos.");
+        }
         DiscountPercent = decision.Percent;
         DiscountPolicyCode = policy.Code;
     }

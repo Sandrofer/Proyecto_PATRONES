@@ -89,7 +89,7 @@ public sealed class RegisterSaleInteractor(
         CashTender cash;
         try
         {
-            cash = CashTender.Create(totals.AmountTotal, request.AmountTendered);
+            cash = CashTender.Create(totals.AmountTotal, request.AmountTendered, sale.Customer is not null);
         }
         catch (DomainException ex)
         {
