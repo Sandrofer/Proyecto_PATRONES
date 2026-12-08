@@ -7,6 +7,7 @@ namespace Pos.Infrastructure.Odoo;
 public sealed class LoginAttempts
 {
     public const int Maximum = 3;
+    public const int MaximumAdmins = 5;
 
     private readonly Dictionary<string, int> _failures = new();
     private readonly object _lock = new();

@@ -58,14 +58,26 @@ public sealed class OdooOperatorDirectory(OdooJson2Client odoo, LoginAttempts at
         if (rows?.FirstOrDefault()?["id"]?.GetValue<int>() is not int id)
             return;
 
+        int maximum = LoginAttempts.Maximum;
+        bool isAdmin = await HasGroupAsync(id, SystemAdministratorGroup, ct);
+        if (isAdmin)
+        {
+            maximum = LoginAttempts.MaximumAdmins;
+        }
+
         // Suma el intento y verifica si debe bloquearse
         int failureCount = attempts.AddFailure(username);
-        if (failureCount >= LoginAttempts.Maximum)
+        if (failureCount >= maximum)
         {
             await odoo.CallAsync("res.users", "write",
                 new { ids = new[] { id }, vals = new { active = false } }, ct);
             attempts.Reset(username);
-            throw new OperatorBlockedException();
+            throw new OperatorBlockedException(maximum);
+        }
+
+        if (failureCount == maximum - 1)
+        {
+            throw new AuthenticationFailedException($"Usuario o contraseña incorrecta, le queda 1 intento");
         }
     }
 
